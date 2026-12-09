@@ -1,6 +1,12 @@
 ## Alpha PerX
 
-Latin percussion generator for bachata: synthesized **güira**, **bongo** (macho + hembra) and **campana**, with **Derecho**, **Majao** and **Mambo** patterns up to **32 bars**, and drag & drop MIDI.
+Latin percussion generator for bachata: **güira**, **bongo** (macho + hembra) and **campana** from real recordings, with **Derecho**, **Majao** and **Mambo** patterns up to **32 bars**, and drag & drop MIDI.
+
+### New in 1.1.0
+
+- The synthesized sounds are replaced by real recordings: multi-velocity bongo and campana with round robins, and a güira built from real metal scrape recordings.
+- **User Kit**: load your own samples from a folder (for example your own güira). The folder is saved with the project.
+- New sound models: Natural / Bright / Dark / Tight (güira), Natural / Warm / Bright / Tight (bongo), Mambo / Big / Bright bell.
 
 ### Downloads
 

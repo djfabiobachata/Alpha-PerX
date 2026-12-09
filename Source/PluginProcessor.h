@@ -3,7 +3,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Parameters.h"
 #include "Pattern.h"
-#include "dsp/Voices.h"
+#include "dsp/Sampler.h"
+#include "KitLoader.h"
 
 // Lock-free single-writer / single-reader triple buffer for the pattern.
 // The message thread writes, the audio thread picks up the newest complete copy.
@@ -91,12 +92,22 @@ public:
     std::array<std::atomic<float>, PerX::numLanes> laneHit {};
     std::atomic<double> currentSampleRate { 48000.0 };
 
+    // Sound kits (message thread)
+    bool loadUserKitFolder (const juce::File& folder, juce::String& report);
+    void useFactoryKit();
+    juce::String getKitName() const;
+    bool isUserKit() const;
+    juce::String userKitPath;
+
     // Editor state saved with the project
     float uiScale = 1.0f;
     int uiPage = 0;
 
 private:
-    void timerCallback() override { regenerateIfSettingsChanged(); }
+    void timerCallback() override { regenerateIfSettingsChanged(); freeUnusedKits(); }
+    void installKit (std::unique_ptr<PerX::dsp::Kit>);
+    void freeUnusedKits();
+    void stopAllVoices() noexcept;
     void publish();
 
     struct Event { int offset; int lane; int stroke; float vel; int lenSamples; bool fromSequencer; };
@@ -118,10 +129,19 @@ private:
     } raw {};
     std::array<std::atomic<float>*, PerX::numLanes> levelP {}, panP {}, muteP {}, soloP {};
 
+    // Kits: the factory kit lives as long as the processor; user kits are freed only
+    // after the audio thread has stopped using them (and a grace period has passed).
+    std::unique_ptr<PerX::dsp::Kit> factoryKit;
+    struct StoredKit { std::unique_ptr<PerX::dsp::Kit> kit; double retiredAt = 0.0; };
+    std::vector<StoredKit> userKits;
+    std::atomic<const PerX::dsp::Kit*> requestedKit { nullptr }, audioKitInUse { nullptr };
+    const PerX::dsp::Kit* audioKit = nullptr;
+    std::array<std::array<uint32_t, 5>, PerX::numLanes> roundRobin {};
+
     // Voices
-    std::array<PerX::dsp::GuiraVoice, 4> guira;
-    std::array<PerX::dsp::BongoVoice, 4> macho, hembra;
-    std::array<PerX::dsp::BellVoice, 3> bell;
+    std::array<PerX::dsp::SampleVoice, 4> guira;
+    std::array<PerX::dsp::SampleVoice, 6> macho, hembra;
+    std::array<PerX::dsp::SampleVoice, 4> bell;
     PerX::dsp::SoundParams guiraSp, bongoSp, bellSp;
 
     static constexpr int chunk = 256;
@@ -142,6 +162,7 @@ private:
     float lastRoom = -1.0f;
     double sr = 48000.0;
     double internalPpq = 0.0;
+    bool isPrepared = false;
     bool wasPreviewing = false, wasPlaying = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AlphaPerXProcessor)

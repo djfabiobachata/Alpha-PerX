@@ -63,7 +63,7 @@ MainPanel::MainPanel (AlphaPerXProcessor& p)
              &guiraTune, &guiraDecay, &guiraTone, &guiraLevel, &guiraPan,
              &bongoTune, &bongoDecay, &bongoTone, &machoLevel, &machoPan, &hembraLevel, &hembraPan,
              &bellTune, &bellDecay, &bellTone, &bellLevel, &bellPan,
-             &dragAll, &exportButton, &info })
+             &dragAll, &exportButton, &kitButton, &factoryButton, &info })
         addAndMakeVisible (c);
 
     for (int l = 0; l < numLanes; ++l)
@@ -119,6 +119,13 @@ MainPanel::MainPanel (AlphaPerXProcessor& p)
     exportButton.setTooltip ("Save the pattern as a .mid file");
     exportButton.onClick = [this] { exportMidi(); };
 
+    kitButton.ledStyle = false;
+    kitButton.setTooltip ("Load your own sounds: choose a folder of WAV files named like guira_long_1.wav, macho_open.wav, campana_neck.wav (see the README)");
+    kitButton.onClick = [this] { chooseKit(); };
+    factoryButton.ledStyle = false;
+    factoryButton.setTooltip ("Back to the built-in sounds");
+    factoryButton.onClick = [this] { proc.useFactoryKit(); setStatus ("Factory kit loaded."); };
+
     setStatus ("Alpha PerX ready. Press PLAY or start your DAW.");
     timerTick();
 }
@@ -155,6 +162,22 @@ void MainPanel::exportMidi()
             bool ok = false;
             if (auto os = f.createOutputStream()) ok = mf.writeTo (*os, 1);
             safe->setStatus (ok ? "Saved " + f.getFileName() : "Could not write " + f.getFullPathName());
+        });
+}
+
+void MainPanel::chooseKit()
+{
+    const File start = proc.userKitPath.isNotEmpty() ? File (proc.userKitPath) : File::getSpecialLocation (File::userMusicDirectory);
+    chooser = std::make_unique<FileChooser> ("Choose a folder with your percussion samples", start);
+    SafePointer<MainPanel> safe (this);
+    chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories,
+        [safe] (const FileChooser& fc)
+        {
+            const auto dir = fc.getResult();
+            if (safe == nullptr || dir == File()) return;
+            String report;
+            safe->proc.loadUserKitFolder (dir, report);
+            safe->setStatus (report);
         });
 }
 
@@ -201,7 +224,9 @@ void MainPanel::resized()
     // Footer
     dragAll.setBounds (24, 711, 212, 40);
     exportButton.setBounds (244, 711, 124, 40);
-    info.setBounds (378, 707, 650, 48);
+    info.setBounds (378, 707, 466, 48);
+    kitButton.setBounds (852, 711, 88, 40);
+    factoryButton.setBounds (944, 711, 86, 40);
 }
 
 void MainPanel::renderBackground (Graphics& g)
@@ -357,7 +382,9 @@ void MainPanel::timerTick()
     else transport = "> STOPPED  - press PLAY or start your DAW";
 
     if (statusTicks > 0) --statusTicks;
-    info.setLines ({ statusTicks > 0 ? status : String ("Click steps to edit. Drag MIDI into your DAW."), transport });
+    const bool userKit = proc.isUserKit();
+    if (kitButton.getToggleState() != userKit) kitButton.setToggleState (userKit, dontSendNotification);
+    info.setLines ({ statusTicks > 0 ? status : "KIT: " + proc.getKitName().toUpperCase() + "   Click steps to edit, drag MIDI to the DAW.", transport });
 }
 
 //==============================================================================

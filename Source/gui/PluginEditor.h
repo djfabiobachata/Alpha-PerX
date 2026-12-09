@@ -54,6 +54,8 @@ private:
     // Footer
     MidiDragButton dragAll { "DRAG MIDI", true };
     LedButton exportButton { "EXPORT .MID" };
+    LedButton kitButton { "USER KIT" }, factoryButton { "FACTORY" };
+    void chooseKit();
     InfoScreen info;
     std::unique_ptr<juce::FileChooser> chooser;
 

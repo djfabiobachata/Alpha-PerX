@@ -2,7 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Pattern.h"
-#include "dsp/Voices.h"
+#include "dsp/Sampler.h"
 
 namespace ParamIDs
 {
@@ -62,7 +62,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
         const int p = roundToInt (x * 100.0f);
         return p == 0 ? String ("C") : (p < 0 ? "L" + String (-p) : "R" + String (p));
     };
-    auto scaleText = [] (float x, int) { return String (x, 2) + "x"; };
+    auto scaleText = [] (float x, int) { return String (roundToInt (x * 100.0f)) + " %"; };
     auto bipolarPct = [] (float x, int) { const int p = roundToInt (x * 100.0f); return (p > 0 ? "+" : "") + String (p) + " %"; };
 
     using APF = AudioParameterFloat;
@@ -90,8 +90,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
 
     // Sounds
     auto tuneRange = NormalisableRange<float> (-12.0f, 12.0f, 0.1f);
-    auto decayRange = NormalisableRange<float> (0.25f, 2.0f, 0.01f);
-    decayRange.setSkewForCentre (1.0f);
+    auto decayRange = NormalisableRange<float> (0.2f, 1.0f, 0.01f);
     auto toneRange = NormalisableRange<float> (-1.0f, 1.0f, 0.01f);
 
     auto addSound = [&] (const char* model, const char* tune, const char* decay, const char* tone, const String& name,

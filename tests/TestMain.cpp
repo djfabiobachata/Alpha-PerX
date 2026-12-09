@@ -309,6 +309,50 @@ int main (int argc, char** argv)
         CHECK (std::memcmp (guiraBefore.data(), q.getPattern().steps[Guira].data(), sizeof (guiraBefore)) == 0, "locked lane survives GENERATE");
     }
 
+    std::cout << "== Kits ==\n";
+    {
+        int lane, stroke, layer, bank;
+        CHECK (dsp::parseSampleName ("Macho Open v2 (3).WAV", lane, stroke, layer, bank) && lane == Macho && stroke == DrumOpen && layer == 1,
+               "file name parsing: 'Macho Open v2 (3).WAV'");
+        CHECK (dsp::parseSampleName ("guira-long_04.wav", lane, stroke, layer, bank) && lane == Guira && stroke == GuiraLong, "file name parsing: 'guira-long_04.wav'");
+        CHECK (! dsp::parseSampleName ("kick.wav", lane, stroke, layer, bank), "unrelated files are ignored");
+
+        auto dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("perx_user_kit_test");
+        dir.deleteRecursively(); dir.createDirectory();
+        for (auto name : { "guira_long_1.wav", "guira_long_2.wav", "macho_open.wav", "notes.txt" })
+        {
+            AudioBuffer<float> b (1, 8000);
+            for (int i = 0; i < 8000; ++i) b.setSample (0, i, 0.5f * std::sin (i * 0.3f) * std::exp (-i / 2000.0f));
+            if (String (name).endsWith (".wav")) writeWav (b, 44100, dir.getChildFile (name));
+            else dir.getChildFile (name).replaceWithText ("x");
+        }
+        AlphaPerXProcessor p;
+        String report;
+        const bool ok = p.loadUserKitFolder (dir, report);
+        std::cout << "  " << report << "\n";
+        CHECK (ok && p.isUserKit() && p.getKitName() == "perx_user_kit_test", "user kit loads");
+        p.setPlayConfigDetails (0, 2, 48000, 512);
+        p.prepareToPlay (48000, 512);
+        int sounding = 0;
+        for (int note : { 74, 60, 61, 56 })   // user guira long, user macho open, factory hembra, factory bell
+        {
+            AudioBuffer<float> b (2, 512); MidiBuffer m;
+            m.addEvent (MidiMessage::noteOn (10, note, (uint8) 110), 0);
+            float pk = 0;
+            for (int k = 0; k < 6; ++k) { p.processBlock (b, m); m.clear(); pk = jmax (pk, b.getMagnitude (0, 512)); }
+            sounding += pk > 0.01f;
+        }
+        CHECK (sounding == 4, "user samples play and missing strokes fall back to the factory kit");
+        MemoryBlock mb; p.getStateInformation (mb);
+        AlphaPerXProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize());
+        CHECK (q.isUserKit(), "user kit folder is restored with the project");
+        p.useFactoryKit();
+        MessageManager::getInstance()->runDispatchLoopUntil (100);
+        { AudioBuffer<float> b (2, 512); MidiBuffer m; p.processBlock (b, m); }
+        CHECK (! p.isUserKit(), "back to the factory kit");
+        dir.deleteRecursively();
+    }
+
     std::cout << "== GUI ==\n";
     {
         AlphaPerXProcessor p;

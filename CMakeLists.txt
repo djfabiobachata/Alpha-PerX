@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AlphaPerX VERSION 1.0.0 LANGUAGES C CXX)
+project(AlphaPerX VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -52,17 +52,21 @@ juce_add_plugin(AlphaPerX
     AU_MAIN_TYPE                kAudioUnitType_MusicDevice
     DESCRIPTION                 "Latin percussion generator: guira, bongo and campana for bachata")
 
+file(GLOB ALPHA_SAMPLES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/samples/*.wav)
+
 juce_add_binary_data(AlphaPerXAssets
     HEADER_NAME AlphaAssets.h
     NAMESPACE   AlphaAssets
     SOURCES
         Resources/fonts/Anton-Regular.ttf
         Resources/fonts/AnonymousPro-Bold.ttf
-        Resources/fonts/FiraSans-SemiBold.ttf)
+        Resources/fonts/FiraSans-SemiBold.ttf
+        ${ALPHA_SAMPLES})
 
 set(ALPHA_SOURCES
     Source/Pattern.cpp
     Source/MidiExport.cpp
+    Source/KitLoader.cpp
     Source/PluginProcessor.cpp
     Source/gui/AlphaLookAndFeel.cpp
     Source/gui/Widgets.cpp

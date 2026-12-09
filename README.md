@@ -1,6 +1,6 @@
 # Alpha PerX
 
-**A Latin percussion generator for bachata.** Alpha PerX writes and plays güira, bongo and campana parts in the three bachata sections, **Derecho**, **Majao** and **Mambo**, for patterns up to **32 bars** long. Every sound is synthesized inside the plugin, so there are no sample libraries to install. Drag the pattern into your DAW as a MIDI clip, or let Alpha PerX play it in sync with your song.
+**A Latin percussion generator for bachata.** Alpha PerX writes and plays güira, bongo and campana parts in the three bachata sections, **Derecho**, **Majao** and **Mambo**, for patterns up to **32 bars** long. The sounds are real recordings built into the plugin, and you can swap in your own samples with a **User Kit**. Drag the pattern into your DAW as a MIDI clip, or let Alpha PerX play it in sync with your song.
 
 ![Alpha PerX](docs/screenshot.png)
 
@@ -100,13 +100,37 @@ A white dot in the corner marks an accent.
 
 ### Sounds
 
-All sounds are physical models computed in real time:
+The factory kit is made from real recordings (multi-velocity, with round robins so repeated hits never sound identical):
 
-- **Güira**: noise gated by the ridges of the metal cylinder, with the scrape speed changing over a long stroke, through the cylinder's metallic resonances. Models: *Classic Steel*, *Bright Bachatera*, *Dark Vintage*, *Tight Studio*.
-- **Bongo**: membrane modes with the pitch drop after the hit, excited by a filtered noise burst for the hand. Open, muted, slap and tip strokes change the damping and the attack. Models: *Wood Classic*, *Fiberglass*, *Vintage Skin*, *Tight Studio*.
-- **Campana**: inharmonic plate modes and a stick click. The neck stroke is higher and choked by the hand. Models: *Mambo Bell*, *Bright Bell*, *Dark Bell*.
+- **Bongo**: real macho and hembra recordings, open and muted strokes in three velocity layers. The slap is made from the hardest muted hits with a sharpened attack, and the tip (thumb / fingertip) from the softest ones.
+- **Campana**: two real bells, struck on the mouth and muted for the neck stroke.
+- **Güira**: there is no free güira recording that may be redistributed, so the factory güira is built from real scrape recordings: a güiro scrape sped up to the faster ridge rate of a steel güira and high-passed, layered with a real cabasa (steel beads on a metal cylinder). For the authentic sound of your own güira, load it with a User Kit.
 
-Each instrument has **Tune** (±12 semitones), **Decay** (or **Length** for the güira scrape) and **Tone**, plus **Level** and **Pan** per lane. The master section has **Room** (a short room reverb) and **Output**. A soft limiter keeps the output below 0 dBFS.
+| Control | What it does |
+|---|---|
+| **Model** | Güira: *Natural, Bright, Dark, Tight*. Bongo: *Natural, Warm, Bright, Tight*. Campana: *Mambo Bell, Big Bell, Bright Bell* |
+| **Tune** | ±12 semitones |
+| **Decay** (güira: **Length**) | 100 % = the natural ring of the recording; lower values shorten it. For the güira it sets how long the long scrape lasts |
+| **Tone** | darker (left) or brighter (right) |
+| **Level / Pan** | per lane |
+
+The master section has **Room** (a short room reverb) and **Output**. A soft limiter keeps the output below 0 dBFS.
+
+### User Kit: your own samples
+
+Click **USER KIT** and choose a folder of WAV, AIFF or FLAC files. Alpha PerX reads the instrument and the stroke from each file name. Sub-folders are included, and other files are ignored:
+
+| Instrument | Words in the file name | Example |
+|---|---|---|
+| Güira | `guira` + `short` or `long` | `guira_long_1.wav` |
+| Bongo high | `macho` + `open`, `mute`, `slap` or `tip` | `macho_open_2.wav` |
+| Bongo low | `hembra` + `open`, `mute`, `slap` or `tip` | `hembra slap.wav` |
+| Campana | `campana` + `mouth` or `neck` (`bell2` for a second bell, used by *Big Bell*) | `campana_mouth.wav` |
+
+- Several files for the same stroke become **round robins** (they alternate).
+- Add `v1`, `v2` or `v3` to a name for **velocity layers** (soft, medium, hard), for example `macho_open_v3_1.wav`.
+- Every file is normalized, so you do not need to match levels. Strokes that are missing from your folder keep the factory sound.
+- The folder is saved with the project. **FACTORY** goes back to the built-in sounds.
 
 ### MIDI map
 
@@ -127,11 +151,11 @@ The same notes are used for MIDI export, MIDI output and MIDI input. Any MIDI yo
 
 Alpha PerX was built to stay smooth in FL Studio and every other host, with no stuttering in the interface:
 
-- **Audio:** about 0.6 % of one CPU core at 48 kHz for a full pattern (about 3.8 % in a worst-case stress test at 192 kHz with 32-sample blocks). Zero latency. The audio thread never allocates memory or takes locks: the pattern reaches it through a lock-free triple buffer, and hits are triggered sample-accurately inside each block.
+- **Audio:** about 0.4 % of one CPU core at 48 kHz for a full pattern (about 2.5 % in a worst-case stress test at 192 kHz with 32-sample blocks). The samples are decoded into memory when the plugin loads, so nothing is read from disk while playing. Zero latency. The audio thread never allocates memory or takes locks: the pattern reaches it through a lock-free triple buffer, and hits are triggered sample-accurately inside each block.
 - **Interface:** the static artwork and the sequencer grid are rendered once into image caches at the screen's real pixel density. While playing, only the playhead column, the meters and the lane LEDs are repainted. There are no continuous full-window repaints. Measured with the software renderer: full repaint about 6 ms, playhead column under 0.05 ms, UI timer tick under 0.01 ms, editing a step about 2 ms.
 - **Resizable:** drag the bottom-right corner to resize from 60 % to 160 %. The size is saved with the project.
 
-Your pattern, including manual edits, is saved with the project and restored exactly. Reopening a session never regenerates it.
+Your pattern, including manual edits, and the User Kit folder are saved with the project and restored exactly. Reopening a session never regenerates it.
 
 ## Build from source
 
@@ -164,8 +188,10 @@ Source/
   MidiExport.*           MIDI file export and drag & drop files
   PluginProcessor.*      sequencer, voice engine, mixer, state
   Parameters.h           parameter layout
-  dsp/Voices.h           güira, bongo and campana synthesis
+  KitLoader.*            factory kit and User Kit loading
+  dsp/Sampler.h          sample voices (interpolation, tone, decay, choke)
   gui/                   editor, look & feel, widgets, step sequencer view
+Resources/samples/       factory kit (generated by tools/build_samples.py)
 packaging/               installers, install notes, release notes
 tests/                   offline test harness + VST3 host test
 ```
@@ -173,4 +199,5 @@ tests/                   offline test harness + VST3 host test
 ## Credits & licenses
 
 - Built with [JUCE](https://juce.com) 8.
+- Factory sounds: made from the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) by Versilian Studios, released under CC0 (public domain). `tools/build_samples.py` rebuilds the kit from a VCSL checkout.
 - Fonts: Anton, Fira Sans and Anonymous Pro, all under the SIL Open Font License (see `Resources/fonts/`).

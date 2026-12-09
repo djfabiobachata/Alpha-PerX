@@ -27,6 +27,10 @@ AlphaPerXProcessor::AlphaPerXProcessor()
     }
     for (auto& h : laneHit) h.store (0.0f);
 
+    factoryKit = loadFactoryKit();
+    requestedKit.store (factoryKit.get());
+    audioKit = factoryKit.get();
+
     // A pleasant first pattern
     pattern.laneSeed = { 0x5eed0001u, 0x5eed0002u, 0x5eed0003u, 0x5eed0004u };
     generate (pattern, currentSettings(), 0xfu);
@@ -116,6 +120,64 @@ void AlphaPerXProcessor::clearLane (int lane)
     publish();
 }
 
+//==============================================================================
+void AlphaPerXProcessor::installKit (std::unique_ptr<dsp::Kit> kit)
+{
+    const auto now = Time::getMillisecondCounterHiRes();
+    for (auto& k : userKits) if (k.retiredAt == 0.0) k.retiredAt = now;
+    const dsp::Kit* raw = kit != nullptr ? kit.get() : factoryKit.get();
+    if (kit != nullptr) userKits.push_back ({ std::move (kit), 0.0 });
+    requestedKit.store (raw);
+    if (! isPrepared) audioKit = raw;   // no audio running yet
+}
+
+void AlphaPerXProcessor::freeUnusedKits()
+{
+    const auto now = Time::getMillisecondCounterHiRes();
+    const auto* inUse = audioKitInUse.load();
+    const auto* req = requestedKit.load();
+    userKits.erase (std::remove_if (userKits.begin(), userKits.end(), [&] (const StoredKit& k)
+    {
+        return k.retiredAt > 0.0 && now - k.retiredAt > 1500.0 && k.kit.get() != inUse && k.kit.get() != req;
+    }), userKits.end());
+}
+
+bool AlphaPerXProcessor::loadUserKitFolder (const File& folder, String& report)
+{
+    auto kit = loadUserKit (folder, *factoryKit, report);
+    if (kit == nullptr) return false;
+    userKitPath = folder.getFullPathName();
+    installKit (std::move (kit));
+    patternVersion.fetch_add (1);
+    return true;
+}
+
+void AlphaPerXProcessor::useFactoryKit()
+{
+    userKitPath = {};
+    installKit (nullptr);
+}
+
+String AlphaPerXProcessor::getKitName() const
+{
+    const auto* k = requestedKit.load();
+    return k != nullptr ? k->name : String ("Factory");
+}
+
+bool AlphaPerXProcessor::isUserKit() const
+{
+    const auto* k = requestedKit.load();
+    return k != nullptr && k->isUser;
+}
+
+void AlphaPerXProcessor::stopAllVoices() noexcept
+{
+    for (auto& v : guira) v.active = false;
+    for (auto& v : macho) v.active = false;
+    for (auto& v : hembra) v.active = false;
+    for (auto& v : bell) v.active = false;
+}
+
 int AlphaPerXProcessor::getPatternNumber() const noexcept
 {
     uint32_t h = 0;
@@ -128,11 +190,11 @@ void AlphaPerXProcessor::prepareToPlay (double sampleRate, int)
 {
     sr = sampleRate;
     currentSampleRate.store (sampleRate);
-    uint32_t seed = 1;
-    for (auto& v : guira)  { v.prepare ((float) sr, seed++ * 7919u); v.active = false; }
-    for (auto& v : macho)  { v.prepare ((float) sr, seed++ * 7919u); v.active = false; }
-    for (auto& v : hembra) { v.prepare ((float) sr, seed++ * 7919u); v.active = false; }
-    for (auto& v : bell)   { v.prepare ((float) sr, seed++ * 7919u); v.active = false; }
+    for (auto& v : guira)  v.prepare ((float) sr);
+    for (auto& v : macho)  v.prepare ((float) sr);
+    for (auto& v : hembra) v.prepare ((float) sr);
+    for (auto& v : bell)   v.prepare ((float) sr);
+    isPrepared = true;
 
     reverb.setSampleRate (sr);
     reverb.reset();
@@ -155,7 +217,9 @@ void AlphaPerXProcessor::addEvent (const Event& e) noexcept
 
 void AlphaPerXProcessor::triggerVoice (int lane, int stroke, float vel, float lengthSec) noexcept
 {
-    auto pickVoice = [] (auto& pool) -> auto&
+    if (audioKit == nullptr || lane < 0 || lane >= numLanes || stroke < 1 || stroke > 4) return;
+
+    auto pickVoice = [] (auto& pool) -> dsp::SampleVoice&
     {
         int best = 0, oldest = -1;
         for (int i = 0; i < (int) pool.size(); ++i)
@@ -166,27 +230,51 @@ void AlphaPerXProcessor::triggerVoice (int lane, int stroke, float vel, float le
         return pool[(size_t) best];
     };
 
+    const dsp::SoundParams& sp = lane == Guira ? guiraSp : lane == Campana ? bellSp : bongoSp;
+    const dsp::Character ch = lane == Guira ? dsp::guiraCharacter (sp.model)
+                            : lane == Campana ? dsp::bellCharacter (sp.model)
+                                              : dsp::bongoCharacter (sp.model);
+    vel = jlimit (0.01f, 1.0f, vel);
+    const int layer = vel < 0.45f ? 0 : vel < 0.8f ? 1 : 2;
+    const auto* rrs = audioKit->find (lane, stroke, layer, ch.bellBank);
+    if (rrs == nullptr || rrs->empty()) return;
+    auto& counter = roundRobin[(size_t) lane][(size_t) stroke];
+    const auto& sample = (*rrs)[(size_t) (counter++ % (uint32_t) rrs->size())];
+
+    // Relative stroke levels (samples are peak-normalised; velocity sets the dynamics)
+    static const float strokeGain[numLanes][5] = {
+        { 0, 0.50f, 0.52f, 0, 0 },          // guira short / long
+        { 0, 0.62f, 0.50f, 0.60f, 0.24f },  // macho open / muted / slap / tip
+        { 0, 0.66f, 0.52f, 0.62f, 0.26f },  // hembra
+        { 0, 0.55f, 0.42f, 0, 0 },          // campana mouth / neck
+    };
+    const float gain = strokeGain[lane][stroke] * std::pow (vel, 1.35f);
+    const float pitch = std::pow (2.0f, sp.tuneSemis / 12.0f);
+    const float decay = jlimit (0.05f, 1.0f, sp.decay * ch.decay);
+    const float tone = jlimit (-1.0f, 1.0f, sp.tone + ch.tone);
+
     switch (lane)
     {
         case Guira:
         {
-            for (auto& v : guira) v.choke();       // a new stroke stops the previous scrape
-            pickVoice (guira).trigger (stroke, vel, lengthSec, guiraSp);
+            for (auto& v : guira) v.choke (0.006f);            // a new stroke stops the previous scrape
+            const float gate = stroke == GuiraLong ? jmax (0.06f, lengthSec * (0.55f + 0.45f * sp.decay)) : -1.0f;
+            pickVoice (guira).trigger (sample, gain, pitch, stroke == GuiraShort ? decay : 1.0f, gate, tone);
             break;
         }
         case Macho:
         case Hembra:
         {
             auto& pool = lane == Macho ? macho : hembra;
-            const float chokeTime = stroke == DrumOpen || stroke == DrumSlap ? 0.012f : 0.05f;
+            const float chokeTime = stroke == DrumOpen || stroke == DrumSlap ? 0.03f : 0.08f;  // the hand damps the skin
             for (auto& v : pool) v.choke (chokeTime);
-            pickVoice (pool).trigger (lane == Macho, stroke, vel, bongoSp);
+            pickVoice (pool).trigger (sample, gain, pitch, decay, -1.0f, tone);
             break;
         }
         case Campana:
         {
-            for (auto& v : bell) v.choke();
-            pickVoice (bell).trigger (stroke, vel, bellSp);
+            for (auto& v : bell) v.choke (stroke == BellNeck ? 0.02f : 0.06f);
+            pickVoice (bell).trigger (sample, gain, pitch, decay, -1.0f, tone);
             break;
         }
         default: break;
@@ -276,6 +364,14 @@ void AlphaPerXProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& m
     if (n <= 0) { midi.clear(); return; }
 
     const Pattern& pat = exchange.acquire();
+
+    // Kit change: the old kit's samples may be freed afterwards, so its voices stop now
+    if (const auto* k = requestedKit.load(); k != audioKit)
+    {
+        stopAllVoices();
+        audioKit = k;
+    }
+    audioKitInUse.store (audioKit);
     numEvents = 0;
     midiOutBuffer.clear();
     const bool sendMidi = raw.midiOut->load() > 0.5f;
@@ -414,7 +510,7 @@ void AlphaPerXProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& m
         reverb.processStereo (buffer.getWritePointer (0), buffer.getWritePointer (1), n);
     }
 
-    const float outGain = 0.56f * Decibels::decibelsToGain (raw.output->load());   // -5 dB headroom trim
+    const float outGain = 0.45f * Decibels::decibelsToGain (raw.output->load());   // about -7 dB headroom trim
     float pk[2] = { 0.0f, 0.0f };
     for (int c = 0; c < jmin (2, numCh); ++c)
     {
@@ -453,6 +549,7 @@ void AlphaPerXProcessor::getStateInformation (MemoryBlock& destData)
     state.appendChild (pt, nullptr);
     state.setProperty ("uiScale", uiScale, nullptr);
     state.setProperty ("uiPage", uiPage, nullptr);
+    state.setProperty ("userKit", userKitPath, nullptr);
     state.setProperty ("version", ALPHA_VERSION_STRING, nullptr);
 
     if (auto xml = state.createXml())
@@ -469,6 +566,14 @@ void AlphaPerXProcessor::setStateInformation (const void* data, int sizeInBytes)
     const auto pt = state.getChildWithName ("PATTERN");
     uiScale = (float) state.getProperty ("uiScale", 1.0f);
     uiPage = (int) state.getProperty ("uiPage", 0);
+    const String kitPath = state.getProperty ("userKit", "").toString();
+    if (kitPath != userKitPath)
+    {
+        String report;
+        if (kitPath.isEmpty() || ! loadUserKitFolder (File (kitPath), report))
+            useFactoryKit();
+    }
+    state.removeProperty ("userKit", nullptr);
     state.removeChild (pt, nullptr);
     apvts.replaceState (state);
 
