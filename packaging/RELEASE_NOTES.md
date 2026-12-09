@@ -2,9 +2,13 @@
 
 Latin percussion generator for bachata: **güira**, **bongo** (macho + hembra) and **campana** from real recordings, with **Derecho**, **Majao** and **Mambo** patterns up to **32 bars**, and drag & drop MIDI.
 
+### New in 1.2.0
+
+- New factory **güira** from real güira recordings: short strokes in three velocity layers and long scrapes in two, each with several round robins.
+
 ### New in 1.1.0
 
-- The synthesized sounds are replaced by real recordings: multi-velocity bongo and campana with round robins, and a güira built from real metal scrape recordings.
+- The synthesized sounds are replaced by real recordings: multi-velocity bongo and campana with round robins, and a güira built from real metal scrape recordings (replaced by real güira recordings in 1.2.0).
 - **User Kit**: load your own samples from a folder (for example your own güira). The folder is saved with the project.
 - New sound models: Natural / Bright / Dark / Tight (güira), Natural / Warm / Bright / Tight (bongo), Mambo / Big / Bright bell.
 

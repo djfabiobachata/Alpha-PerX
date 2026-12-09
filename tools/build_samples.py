@@ -5,9 +5,7 @@ usage: build_samples.py <path to VCSL checkout> <output folder>
 
 Bongo and campana are real recordings, trimmed and level-matched.
 Slap and tip bongo strokes are made from the muted recordings (attack shaping / filtering).
-VCSL has no guira, so the guira is built from real scrape recordings: a guiro scrape sped up
-(higher ridge rate, like the fork on a steel guira) and high-passed, layered with a real
-cabasa (steel beads on a metal cylinder) for the metallic sheen.
+The guira one-shots are sliced from real guira loops by tools/slice_guira.py.
 """
 import sys, os, glob
 import numpy as np, soundfile as sf
@@ -16,7 +14,8 @@ from scipy import signal
 SRC, OUT = sys.argv[1], sys.argv[2]
 FS = 44100
 os.makedirs(OUT, exist_ok=True)
-for f in glob.glob(os.path.join(OUT, '*.wav')): os.remove(f)
+for f in glob.glob(os.path.join(OUT, '*.wav')):
+    if not os.path.basename(f).startswith('guira_'): os.remove(f)   # guira: tools/slice_guira.py
 
 def load(rel):
     x, fs = sf.read(os.path.join(SRC, rel), always_2d=True)
@@ -75,26 +74,6 @@ for model, tag in ((1, 'Cowbell1'), (2, 'Cowbell2')):
     for v in (2, 3):
         add(f'bell{model}_mouth_v{v}', trim(load(f'{C}{tag}_Normal_v{v}_rr1_Mid.wav'), 0.9))
         add(f'bell{model}_neck_v{v}', trim(load(f'{C}{tag}_Muted_v{v}_rr1_Mid.wav'), 0.5))
-
-G = 'Idiophones/Struck Idiophones/Guiro/'
-CA = 'Idiophones/Struck Idiophones/Cabasa/'
-cab_hit = [trim(load(f'{CA}Cabasa1_Hit_rr{r}_Mid.wav'), 0.2) for r in (1, 2)]
-cab_rub = [trim(load(f'{CA}Cabasa1_Rub_v2_rr{r}_Mid.wav'), 0.4) for r in (1, 2)]
-
-def guira(scrape, metal, sp, length, metal_gain):
-    s = hp(speed(trim(scrape, 2.0), sp), 2200, 4)
-    s /= np.abs(s).max()
-    m = hp(metal, 3000, 2); m /= np.abs(m).max()
-    n = max(len(s), len(m))
-    y = np.zeros(n); y[:len(s)] += s; y[:len(m)] += metal_gain * m
-    return fade_after(y, length * 0.75, length * 0.25)
-
-shorts = ['Legacy/guiro_short.wav', 'Legacy/guiro_short2.wav', 'Legacy/guiro_short4.wav', 'Legacy/guiro_short5.wav', 'Guiro_Hit_rr2_Mid.wav']
-for i, f in enumerate(shorts):
-    add('guira_short_v2', guira(load(G + f), cab_hit[i % 2], 2.2, 0.11, 0.55))
-longs = ['Legacy/guiro_long.wav', 'Legacy/guiro_long2.wav', 'Legacy/gurio_long4.wav', 'Legacy/guiro_short3.wav']
-for i, f in enumerate(longs):
-    add('guira_long_v2', guira(load(G + f), cab_rub[i % 2], 1.7, 0.42, 0.6))
 
 # Level matching: each instrument family is normalised as a whole, so velocity layers keep their real balance
 def family(name): return name.split('_')[0]

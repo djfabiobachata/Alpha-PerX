@@ -243,7 +243,7 @@ void AlphaPerXProcessor::triggerVoice (int lane, int stroke, float vel, float le
 
     // Relative stroke levels (samples are peak-normalised; velocity sets the dynamics)
     static const float strokeGain[numLanes][5] = {
-        { 0, 0.50f, 0.52f, 0, 0 },          // guira short / long
+        { 0, 0.58f, 0.55f, 0, 0 },          // guira short / long
         { 0, 0.62f, 0.50f, 0.60f, 0.24f },  // macho open / muted / slap / tip
         { 0, 0.66f, 0.52f, 0.62f, 0.26f },  // hembra
         { 0, 0.55f, 0.42f, 0, 0 },          // campana mouth / neck

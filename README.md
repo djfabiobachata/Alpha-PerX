@@ -104,7 +104,7 @@ The factory kit is made from real recordings (multi-velocity, with round robins 
 
 - **Bongo**: real macho and hembra recordings, open and muted strokes in three velocity layers. The slap is made from the hardest muted hits with a sharpened attack, and the tip (thumb / fingertip) from the softest ones.
 - **Campana**: two real bells, struck on the mouth and muted for the neck stroke.
-- **Güira**: there is no free güira recording that may be redistributed, so the factory güira is built from real scrape recordings: a güiro scrape sped up to the faster ridge rate of a steel güira and high-passed, layered with a real cabasa (steel beads on a metal cylinder). For the authentic sound of your own güira, load it with a User Kit.
+- **Güira**: real güira recordings, sliced stroke by stroke from loops played by the author of Alpha PerX: short strokes in three velocity layers and long scrapes in two, with several round robins for each.
 
 | Control | What it does |
 |---|---|
@@ -199,5 +199,6 @@ tests/                   offline test harness + VST3 host test
 ## Credits & licenses
 
 - Built with [JUCE](https://juce.com) 8.
-- Factory sounds: made from the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) by Versilian Studios, released under CC0 (public domain). `tools/build_samples.py` rebuilds the kit from a VCSL checkout.
+- Factory güira: recorded by the author of Alpha PerX; `tools/slice_guira.py` slices the loops into one-shots.
+- Factory bongo and campana: made from the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) by Versilian Studios, released under CC0 (public domain). `tools/build_samples.py` rebuilds the kit from a VCSL checkout.
 - Fonts: Anton, Fira Sans and Anonymous Pro, all under the SIL Open Font License (see `Resources/fonts/`).
