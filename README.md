@@ -50,8 +50,8 @@ On Windows, if SmartScreen appears, click *More info → Run anyway*.
 
 | Style | Where it is used | Güira | Bongo | Campana |
 |---|---|---|---|---|
-| **Derecho** | verses | every eighth note with even weight, with 16th "chiki" pickups depending on Density | all eighths; open tones on the high drum (macho) on beats 1 and 3, the low drum (hembra) on 4 | — |
-| **Majao** | choruses | downbeats only, longer scrapes | downbeats only, all four even, low drum still on 4 | — |
+| **Derecho** | verses | straight even eighths ("1 and 2 and 3 and 4 and..."); fills add 16th pickups and two long scrapes | all eighths; open tones on the high drum (macho) on beats 1 and 3, the low drum (hembra) on 4 | — |
+| **Majao** | choruses | short strokes on the downbeats only; fills mix long scrapes and 16ths | downbeats only, all four even, low drum still on 4 | — |
 | **Mambo** | solos, bridges | the strict "1, 2-and, 3, 4-and" figure, played hard | driving, with slaps and open low tones | bell on every beat (mouth) with the neck on the off-beats |
 
 In the mambo the bongo player usually switches to the bell, so the **Campana** lane is generated only in Mambo. You can still draw bell hits by hand in any style.
@@ -67,7 +67,7 @@ Fills are rolls on the last beat (or the last two beats) of the bar before each 
 | **Style** | Derecho / Majao / Mambo. Changing it regenerates every unlocked lane |
 | **Length (bars)** | 1, 2, 4, 8, 16 or 32 bars of 4/4. Locked lanes are extended by repeating their content |
 | **Fill every** | Off, or a fill every 2, 4 or 8 bars |
-| **Variation** | How much the bars differ from the main groove. Phrases are built as A-B-A-C, and longer patterns keep mutating gently |
+| **Variation** | How much the bars differ from the main groove (0 % = the pure groove, only the fills change it). Phrases are built as A-B-A-C, and longer patterns keep mutating gently |
 | **Density** | Below 50 % thins out ghost notes, above 50 % adds 16th ghost notes (güira pickups, bongo tips) |
 | **Swing** | Delays the off-beat sixteenths, up to a third of a sixteenth |
 | **Humanize** | Small late timing offsets (up to 12 ms) and velocity variation. A hit is never played early, so the first downbeat after you press play is never lost |

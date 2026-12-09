@@ -2,6 +2,11 @@
 
 Latin percussion generator for bachata: **güira**, **bongo** (macho + hembra) and **campana** from real recordings, with **Derecho**, **Majao** and **Mambo** patterns up to **32 bars**, and drag & drop MIDI.
 
+### New in 1.2.1
+
+- Güira patterns corrected: **Derecho** plays straight even eighths ("1 and 2 and 3 and 4 and..."), **Majao** plays short strokes on the downbeats. Fills follow real playing: 16th pickups and two long scrapes before the next phrase.
+- Variation at 0 % now gives the pure groove.
+
 ### New in 1.2.0
 
 - New factory **güira** from real güira recordings: short strokes in three velocity layers and long scrapes in two, each with several round robins.

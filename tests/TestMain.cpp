@@ -152,6 +152,13 @@ int main (int argc, char** argv)
         Pattern d; generate (d, { Derecho, 4, 0, 0.0f, 0.5f }, 0xf);
         CHECK (d.steps[Macho][0].stroke == DrumOpen && d.steps[Macho][8].stroke == DrumOpen && d.steps[Hembra][12].stroke == DrumOpen,
                "derecho: macho open on 1 and 3, hembra open on 4");
+        bool straightEighths = true;
+        for (int i = 0; i < 64; ++i)
+        {
+            const auto& g = d.steps[Guira][(size_t) i];
+            if ((i % 2 == 0) != (g.stroke == GuiraShort) || (g.stroke != 0 && std::abs ((int) g.vel - 78) > 20 && i % 16 != 0)) straightEighths = false;
+        }
+        CHECK (straightEighths, "derecho guira: straight even eighths (1 and 2 and 3 and 4 and)");
         Pattern m; generate (m, { Mambo, 4, 0, 0.0f, 0.5f }, 0xf);
         CHECK (m.steps[Guira][0].stroke && m.steps[Guira][4].stroke && m.steps[Guira][6].stroke && m.steps[Guira][8].stroke
                && m.steps[Guira][12].stroke && m.steps[Guira][14].stroke && ! m.steps[Guira][2].stroke,

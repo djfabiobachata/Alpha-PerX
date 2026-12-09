@@ -18,19 +18,21 @@ namespace
         std::vector<const char*> alt[4]; // alternatives per beat
         std::vector<const char*> fill1;  // fills replacing beat 4
         std::vector<const char*> fill2;  // fills replacing beats 3+4 (8 chars)
+        const char* fillLead = nullptr;  // optional beat-2 lead-in played before a two-beat fill
     };
 
     const StyleDef& guiraDef (int style)
     {
         static const StyleDef defs[numStyles] = {
-            // Derecho: every eighth with equal weight; 16th "chiki" pickups added by density / variation
-            { { "L.S.", "L.S.", "L.S.", "L.S." },
-              { { "L.SS", "L.Ss" }, { "L.SS", "L.L.", "LSS." }, { "L.SS", "L.Ss" }, { "L.SS", "L.L.", "LSS." } },
-              { "SSSS", "aSSS", "A.SS" }, { "L.SSSSSS", "A.SSaSSS", "L.L.SSSS" } },
-            // Majao: downbeats only, longer scrapes
-            { { "K...", "K...", "K...", "K..." },
-              { { "K..s", "A..." }, { "K.S.", "K..S" }, { "K..s", "A..." }, { "K.S.", "K..S", "K.s." } },
-              { "A.SS", "SSSS", "K.SS" }, { "A...SSSS", "K.S.aSSS", "A.SSA.SS" } },
+            // Derecho: straight eighths, all equal ("1 and 2 and 3 and 4 and ...").
+            // Fill: 16th pickup on beat 2, two long scrapes on beat 3, then "chiki-cha" into the next bar.
+            { { "S.S.", "S.S.", "S.S.", "S.S." },
+              { {}, { "S.Ss", "S.ss" }, { "S.Ss" }, { "S.Ss", "S.ss" } },
+              { "sSS.", "S.ss", "ssS." }, { "L.L.sSS.", "L.L.s.S.", "L.L.ss.." }, "S.ss" },
+            // Majao: short strokes on the downbeats only
+            { { "S...", "S...", "S...", "S..." },
+              { {}, { "S.s.", "S..s" }, { "S..s" }, { "S.s.", "S..s" } },
+              { "L.sS", "L.ss", "sSss" }, { "L.ssL.sS", "sSssL.ss", "L.S.L.ss" }, "S.ss" },
             // Mambo: the strict "1, 2-and, 3, 4-and" figure, played hard
             { { "A...", "A.a.", "A...", "A.a." },
               { { "A..S", "A.S." }, { "A.aS", "AS a" }, { "A..S", "A.S." }, { "A.aS", "ASSa" } },
@@ -148,6 +150,8 @@ namespace
     {
         if (twoBeats && ! d.fill2.empty())
         {
+            if (d.fillLead != nullptr)
+                for (int i = 0; i < 4; ++i) bar[(size_t) (4 + i)] = d.fillLead[i];
             const char* f = d.fill2[(size_t) rng.nextInt ((int) d.fill2.size())];
             for (int i = 0; i < 8; ++i) bar[(size_t) (8 + i)] = f[i];
         }
@@ -252,8 +256,8 @@ namespace
         const float v = juce::jlimit (0.0f, 1.0f, gs.variation);
         // Motifs: A (main), B and C (variations of A); phrase of 4 bars = A B A C
         BarText a = makeBar (d, rng, v * 0.35f);
-        BarText b = a; mutateBar (b, d, rng, 0.15f + v * 0.6f);
-        BarText c = a; mutateBar (c, d, rng, 0.25f + v * 0.75f);
+        BarText b = a; mutateBar (b, d, rng, v * 0.6f);
+        BarText c = a; mutateBar (c, d, rng, v * 0.75f);
 
         for (int bar = 0; bar < gs.bars; ++bar)
         {
@@ -262,7 +266,7 @@ namespace
             if (bar >= 4) mutateBar (t, d, rng, v * 0.22f);
 
             const bool fill = gs.fillEvery > 0 && gs.bars >= gs.fillEvery && ((bar + 1) % gs.fillEvery) == 0;
-            if (fill) applyFill (t, d, rng, rng.nextFloat() < 0.15f + v * 0.5f);
+            if (fill) applyFill (t, d, rng, rng.nextFloat() < (fam == Family::Guira ? 0.55f + v * 0.4f : 0.15f + v * 0.5f));
             applyDensity (t, fam, rng, gs.density, fill);
 
             const bool afterFill = gs.fillEvery > 0 && bar > 0 && (bar % gs.fillEvery) == 0;
