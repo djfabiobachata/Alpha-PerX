@@ -1,0 +1,197 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PRODUCT: "Alpha PerX"
+  SLUG: "Alpha-PerX"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  linux-tests:
+    name: Tests (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev \
+            libxcomposite-dev libfreetype-dev libfontconfig1-dev libasound2-dev xvfb ninja-build
+
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DALPHA_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build --target AlphaPerX_VST3 AlphaPerX_Standalone AlphaPerXTests AlphaPerXHostTest
+
+      - name: Generator, DSP, MIDI, state and GUI performance tests
+        run: |
+          mkdir -p test-output
+          xvfb-run -a build/AlphaPerXTests_artefacts/Release/AlphaPerXTests test-output
+
+      - name: Load the VST3 like a host
+        run: xvfb-run -a build/AlphaPerXHostTest_artefacts/Release/AlphaPerXHostTest "build/AlphaPerX_artefacts/Release/VST3/${PRODUCT}.vst3"
+
+      - name: pluginval
+        run: |
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
+          unzip -q pluginval.zip
+          xvfb-run -a ./pluginval --strictness-level 5 --validate-in-process --skip-gui-tests \
+            --validate "build/AlphaPerX_artefacts/Release/VST3/${PRODUCT}.vst3"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-output
+          path: test-output
+
+  # ---------------------------------------------------------------------------
+  macos:
+    name: macOS (Universal VST3 + AU + Standalone)
+    runs-on: macos-15-intel   # arm64 hosted runners are capacity-limited; the universal binary is cross-compiled
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: ver
+        run: echo "version=$(grep -Eo 'VERSION [0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | head -1 | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Build
+        run: cmake --build build --config Release --target AlphaPerX_VST3 AlphaPerX_AU AlphaPerX_Standalone -j4
+
+      - name: Ad-hoc sign
+        run: |
+          ART="build/AlphaPerX_artefacts/Release"
+          codesign --force --deep --sign - "$ART/VST3/${PRODUCT}.vst3"
+          codesign --force --deep --sign - "$ART/AU/${PRODUCT}.component"
+          codesign --force --deep --sign - "$ART/Standalone/${PRODUCT}.app"
+          lipo -info "$ART/VST3/${PRODUCT}.vst3/Contents/MacOS/${PRODUCT}"
+
+      - name: pluginval (VST3)
+        run: |
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process --skip-gui-tests \
+            --validate "build/AlphaPerX_artefacts/Release/VST3/${PRODUCT}.vst3"
+
+      - name: auval (AU instrument)
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build/AlphaPerX_artefacts/Release/AU/${PRODUCT}.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          sleep 2
+          auval -a | grep -i "Alph" || true
+          auval -strict -v aumu APrx Alph
+
+      - name: Package (.pkg installer + .zip)
+        run: |
+          V=${{ steps.ver.outputs.version }}
+          ART="build/AlphaPerX_artefacts/Release"
+          mkdir -p dist root/Library/Audio/Plug-Ins/VST3 root/Library/Audio/Plug-Ins/Components root/Applications
+          cp -R "$ART/VST3/${PRODUCT}.vst3" root/Library/Audio/Plug-Ins/VST3/
+          cp -R "$ART/AU/${PRODUCT}.component" root/Library/Audio/Plug-Ins/Components/
+          cp -R "$ART/Standalone/${PRODUCT}.app" root/Applications/
+          pkgbuild --analyze --root root components.plist
+          for i in 0 1 2; do /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" components.plist || true; done
+          pkgbuild --root root --component-plist components.plist --identifier com.alpha.alphaperx.pkg \
+                   --version "$V" --install-location / "dist/${SLUG}-v${V}-macOS.pkg"
+
+          mkdir -p zip
+          cp -R "$ART/VST3/${PRODUCT}.vst3" "$ART/AU/${PRODUCT}.component" "$ART/Standalone/${PRODUCT}.app" zip/
+          cp packaging/INSTALL-macOS.txt zip/
+          (cd zip && ditto -c -k --sequesterRsrc --keepParent . "../dist/${SLUG}-v${V}-macOS.zip")
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*
+
+  # ---------------------------------------------------------------------------
+  windows:
+    name: Windows (VST3 + Standalone x64)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: ver
+        shell: bash
+        run: echo "version=$(grep -Eo 'VERSION [0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | head -1 | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Configure
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build
+        run: cmake --build build --config Release --target AlphaPerX_VST3 AlphaPerX_Standalone -- /m
+
+      - name: pluginval
+        shell: bash
+        run: |
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
+          unzip -q pluginval.zip
+          ./pluginval.exe --strictness-level 5 --validate-in-process --skip-gui-tests \
+            --validate "build/AlphaPerX_artefacts/Release/VST3/${PRODUCT}.vst3"
+
+      - name: Package (.zip)
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path dist, zip | Out-Null
+          Copy-Item -Recurse "build/AlphaPerX_artefacts/Release/VST3/Alpha PerX.vst3" zip/
+          Copy-Item "build/AlphaPerX_artefacts/Release/Standalone/Alpha PerX.exe" zip/
+          Copy-Item packaging/INSTALL-Windows.txt zip/
+          Compress-Archive -Path zip/* -DestinationPath "dist/Alpha-PerX-v$v-Windows.zip"
+
+      - name: Package (installer)
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc "/DAppVersion=$v" "/DSourceDir=$PWD\build\AlphaPerX_artefacts\Release" "/O$PWD\dist" packaging\windows-installer.iss
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+
+  # ---------------------------------------------------------------------------
+  release:
+    name: GitHub Release
+    # A release is published automatically for every new VERSION in CMakeLists.txt pushed to main
+    # (or for a pushed v* tag). Existing releases are never overwritten.
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [ linux-tests, macos, windows ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(grep -Eo 'VERSION [0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | head -1 | cut -d' ' -f2)
+          TAG="v$V"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists - bump VERSION in CMakeLists.txt to publish a new one."
+            exit 0
+          fi
+          ls -R artifacts
+          gh release create "$TAG" artifacts/macos/* artifacts/windows/* \
+            --target "$GITHUB_SHA" --title "Alpha PerX $TAG" --notes-file packaging/RELEASE_NOTES.md

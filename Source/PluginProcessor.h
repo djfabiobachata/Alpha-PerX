@@ -1,0 +1,148 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "Parameters.h"
+#include "Pattern.h"
+#include "dsp/Voices.h"
+
+// Lock-free single-writer / single-reader triple buffer for the pattern.
+// The message thread writes, the audio thread picks up the newest complete copy.
+class PatternExchange
+{
+public:
+    void initialise (const PerX::Pattern& p)
+    {
+        for (auto& b : buffers) b = p;
+        middle.store (1); writeIdx = 0; readIdx = 2;
+    }
+    void publish (const PerX::Pattern& p) noexcept   // message thread
+    {
+        buffers[(size_t) writeIdx] = p;
+        writeIdx = middle.exchange (writeIdx | dirtyBit) & indexMask;
+    }
+    const PerX::Pattern& acquire() noexcept           // audio thread
+    {
+        if (middle.load (std::memory_order_acquire) & dirtyBit)
+            readIdx = middle.exchange (readIdx) & indexMask;
+        return buffers[(size_t) readIdx];
+    }
+
+private:
+    static constexpr int dirtyBit = 4, indexMask = 3;
+    std::array<PerX::Pattern, 3> buffers;
+    std::atomic<int> middle { 1 };
+    int writeIdx = 0, readIdx = 2;
+};
+
+//==============================================================================
+class AlphaPerXProcessor : public juce::AudioProcessor,
+                           private juce::Timer
+{
+public:
+    AlphaPerXProcessor();
+    ~AlphaPerXProcessor() override;
+
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported (const BusesLayout&) const override;
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using AudioProcessor::processBlock;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return "Alpha PerX"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return true; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 1.5; }
+
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return "Default"; }
+    void changeProgramName (int, const juce::String&) override {}
+
+    void getStateInformation (juce::MemoryBlock&) override;
+    void setStateInformation (const void* data, int sizeInBytes) override;
+
+    juce::AudioProcessorValueTreeState apvts;
+
+    //==========================================================================
+    // Pattern API (message thread only)
+    const PerX::Pattern& getPattern() const noexcept { return pattern; }
+    PerX::GenSettings currentSettings() const;
+    void generateNew();                       // new seeds for every unlocked lane
+    void regenerateLane (int lane);           // new seed for one lane
+    void setStep (int lane, int step, PerX::Step s);
+    void clearLane (int lane);
+    void regenerateIfSettingsChanged();       // also called by the internal timer
+    int getPatternNumber() const noexcept;
+    bool isLaneLocked (int lane) const;
+    std::atomic<int> patternVersion { 0 };
+
+    // Transport / UI feedback (any thread)
+    std::atomic<bool> previewPlaying { false };   // PLAY button (standalone, or audition while the host is stopped)
+    std::atomic<int> playStep { -1 };             // absolute step in the pattern, -1 when stopped
+    std::atomic<bool> hostIsPlaying { false };
+    std::atomic<bool> hostHasTempo { false };
+    std::atomic<double> currentBpm { 128.0 };
+    std::atomic<float> outPeakL { 0.0f }, outPeakR { 0.0f };
+    std::array<std::atomic<float>, PerX::numLanes> laneHit {};
+    std::atomic<double> currentSampleRate { 48000.0 };
+
+    // Editor state saved with the project
+    float uiScale = 1.0f;
+    int uiPage = 0;
+
+private:
+    void timerCallback() override { regenerateIfSettingsChanged(); }
+    void publish();
+
+    struct Event { int offset; int lane; int stroke; float vel; int lenSamples; bool fromSequencer; };
+    void addEvent (const Event&) noexcept;
+    void triggerVoice (int lane, int stroke, float vel, float lengthSec) noexcept;
+    void renderVoices (juce::AudioBuffer<float>&, int start, int end) noexcept;
+    void scheduleSequencer (const PerX::Pattern&, double ppqStart, double bpm, int numSamples) noexcept;
+
+    PerX::Pattern pattern;          // master copy, message thread
+    PatternExchange exchange;
+
+    // Cached raw parameter pointers (no string lookups on the audio thread)
+    struct Raw
+    {
+        std::atomic<float> *swing, *humanize, *hostSync, *midiOut, *tempo, *room, *output,
+                           *guiraModel, *guiraTune, *guiraDecay, *guiraTone,
+                           *bongoModel, *bongoTune, *bongoDecay, *bongoTone,
+                           *bellModel, *bellTune, *bellDecay, *bellTone;
+    } raw {};
+    std::array<std::atomic<float>*, PerX::numLanes> levelP {}, panP {}, muteP {}, soloP {};
+
+    // Voices
+    std::array<PerX::dsp::GuiraVoice, 4> guira;
+    std::array<PerX::dsp::BongoVoice, 4> macho, hembra;
+    std::array<PerX::dsp::BellVoice, 3> bell;
+    PerX::dsp::SoundParams guiraSp, bongoSp, bellSp;
+
+    static constexpr int chunk = 256;
+    std::array<std::array<float, chunk>, PerX::numLanes> laneBuf {};
+    std::array<float, PerX::numLanes> gainL {}, gainR {}, prevGainL {}, prevGainR {};
+
+    static constexpr int maxEvents = 512;
+    std::array<Event, maxEvents> events {};
+    int numEvents = 0;
+
+    struct PendingOff { int note; int samplesLeft; };
+    static constexpr int maxPending = 128;
+    std::array<PendingOff, maxPending> pendingOffs {};
+    int numPending = 0;
+    juce::MidiBuffer midiOutBuffer;
+
+    juce::Reverb reverb;
+    float lastRoom = -1.0f;
+    double sr = 48000.0;
+    double internalPpq = 0.0;
+    bool wasPreviewing = false, wasPlaying = false;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AlphaPerXProcessor)
+};

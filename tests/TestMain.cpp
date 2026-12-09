@@ -1,0 +1,402 @@
+// Offline test harness: generator, DSP sanity and CPU cost, MIDI, state handling and GUI paint timing.
+#include "PluginProcessor.h"
+#include <juce_audio_formats/juce_audio_formats.h>
+#include "MidiExport.h"
+#include "gui/PluginEditor.h"
+#include <chrono>
+#include <iostream>
+
+using namespace juce;
+using namespace PerX;
+using Clock = std::chrono::high_resolution_clock;
+
+static int failures = 0;
+#define CHECK(cond, msg) do { if (! (cond)) { ++failures; std::cout << "  FAIL: " << msg << "\n"; } else std::cout << "  ok: " << msg << "\n"; } while (0)
+
+static void setParam (AlphaPerXProcessor& p, const String& id, float v)
+{
+    auto* prm = p.apvts.getParameter (id);
+    prm->setValueNotifyingHost (prm->convertTo0to1 (v));
+}
+
+static int countHits (const Pattern& p, int lane)
+{
+    int n = 0;
+    for (int i = 0; i < p.numSteps(); ++i) n += p.steps[(size_t) lane][(size_t) i].stroke != 0;
+    return n;
+}
+
+struct RenderResult { double load = 0; bool finite = true; float peak = 0; int midiNotes = 0; double rms = 0; };
+
+static RenderResult render (AlphaPerXProcessor& p, double fs, int block, double seconds, AudioBuffer<float>* capture = nullptr)
+{
+    p.setPlayConfigDetails (0, 2, fs, block);
+    p.prepareToPlay (fs, block);
+    AudioBuffer<float> buf (2, block);
+    MidiBuffer midi;
+    const int total = (int) (fs * seconds);
+    if (capture) capture->setSize (2, total);
+    RenderResult r;
+    double sum = 0;
+    auto t0 = Clock::now();
+    for (int pos = 0; pos < total; pos += block)
+    {
+        const int n = jmin (block, total - pos);
+        AudioBuffer<float> view (buf.getArrayOfWritePointers(), 2, n);
+        midi.clear();
+        p.processBlock (view, midi);
+        for (const auto m : midi) r.midiNotes += m.getMessage().isNoteOn() ? 1 : 0;
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < n; ++i)
+            {
+                const float s = view.getSample (c, i);
+                if (! std::isfinite (s)) r.finite = false;
+                r.peak = jmax (r.peak, std::abs (s));
+                sum += (double) s * s;
+                if (capture) capture->setSample (c, pos + i, s);
+            }
+    }
+    r.load = std::chrono::duration<double> (Clock::now() - t0).count() / seconds;
+    r.rms = std::sqrt (sum / (2.0 * total));
+    return r;
+}
+
+static void writeWav (const AudioBuffer<float>& b, double fs, const File& f)
+{
+    f.deleteFile();
+    WavAudioFormat wav;
+    std::unique_ptr<OutputStream> os (f.createOutputStream().release());
+    if (auto w = std::unique_ptr<AudioFormatWriter> (wav.createWriterFor (os.get(), fs, 2, 24, {}, 0)))
+    {
+        os.release();
+        w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    }
+}
+
+int main (int argc, char** argv)
+{
+    ScopedJuceInitialiser_GUI gui;
+    const File outDir (File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "."));
+    outDir.createDirectory();
+
+    if (argc > 2 && String (argv[2]) == "calib")
+    {
+        AlphaPerXProcessor q;
+        q.setPlayConfigDetails (0, 2, 48000, 512);
+        q.prepareToPlay (48000, 512);
+        setParam (q, ParamIDs::output, -24.0f); setParam (q, ParamIDs::room, 0.0f);
+        for (int l = 0; l < numLanes; ++l) { setParam (q, ParamIDs::pan (l), 0.0f); setParam (q, ParamIDs::level (l), 0.0f); }
+        for (int model = 0; model < 4; ++model)
+        {
+            setParam (q, ParamIDs::guiraModel, (float) model); setParam (q, ParamIDs::bongoModel, (float) model); setParam (q, ParamIDs::bellModel, (float) jmin (2, model));
+            for (int l = 0; l < numLanes; ++l)
+                for (int s = 1; s <= numStrokes (l); ++s)
+                {
+                    AudioBuffer<float> b (2, 512); MidiBuffer m;
+                    for (int k = 0; k < 40; ++k) { q.processBlock (b, m); m.clear(); }
+                    m.addEvent (MidiMessage::noteOn (10, midiNoteFor (l, s), (uint8) 110), 0);
+                    float pk = 0; double e = 0; int len = 0;
+                    AudioBuffer<float> cap (2, 40 * 512);
+                    for (int k = 0; k < 40; ++k)
+                    {
+                        q.processBlock (b, m); m.clear();
+                        for (int c = 0; c < 2; ++c) cap.copyFrom (c, k * 512, b, c, 0, 512);
+                        const float mg = b.getMagnitude (0, 512);
+                        pk = jmax (pk, mg); e += b.getRMSLevel (0, 0, 512);
+                        if (mg > pk * 0.03f) len = k;
+                    }
+                    writeWav (cap, 48000, outDir.getChildFile ("stroke_m" + String (model) + "_l" + String (l) + "_s" + String (s) + ".wav"));
+                    std::cout << "model " << model << " " << laneName (l) << " " << strokeName (l, s) << "  peak(dBFS@0dB) " << String (Decibels::gainToDecibels (pk) + 24.0f, 1) << "  len~" << (len * 512 / 48) << "ms\n";
+                }
+        }
+        return 0;
+    }
+
+    std::cout << "== Generator ==\n";
+    {
+        int problems = 0;
+        for (int style = 0; style < numStyles; ++style)
+            for (int bi = 0; bi < 6; ++bi)
+                for (int fi = 0; fi < 4; ++fi)
+                    for (float dens : { 0.0f, 0.5f, 1.0f })
+                    {
+                        Pattern p;
+                        GenSettings gs { style, barsForIndex (bi), fillForIndex (fi), 0.8f, dens };
+                        generate (p, gs, 0xf);
+                        if (p.bars != gs.bars) ++problems;
+                        for (int l = 0; l < numLanes; ++l)
+                            for (int i = 0; i < maxSteps; ++i)
+                            {
+                                const auto& s = p.steps[(size_t) l][(size_t) i];
+                                if (i >= p.numSteps() && s.stroke != 0) ++problems;
+                                if (s.stroke > numStrokes (l) || (s.stroke != 0 && (s.vel == 0 || s.vel > 127 || s.len == 0))) ++problems;
+                            }
+                        if (countHits (p, Guira) < p.bars * 4 || countHits (p, Macho) + countHits (p, Hembra) < p.bars * 4) ++problems;
+                        if ((style == Mambo) != (countHits (p, Campana) > 0)) ++problems;
+                    }
+        CHECK (problems == 0, "all styles x lengths x fills x densities produce valid patterns (" + String (problems) + " problems)");
+
+        Pattern a, b;
+        GenSettings gs { Derecho, 8, 4, 0.5f, 0.5f };
+        generate (a, gs, 0xf);
+        generate (b, gs, 0xf);
+        CHECK (std::memcmp (a.steps.data(), b.steps.data(), sizeof (a.steps)) == 0, "generation is deterministic for the same seeds");
+
+        Pattern c = a;
+        c.laneSeed[Guira] = 999;
+        generate (c, gs, 1u << Guira);
+        CHECK (std::memcmp (a.steps[Macho].data(), c.steps[Macho].data(), sizeof (a.steps[Macho])) == 0, "regenerating one lane leaves the others");
+        CHECK (std::memcmp (a.steps[Guira].data(), c.steps[Guira].data(), sizeof (a.steps[Guira])) != 0, "a new lane seed changes that lane");
+
+        // Derecho bongo: high drum on 1 and 3, low drum on 4 in the first bar
+        Pattern d; generate (d, { Derecho, 4, 0, 0.0f, 0.5f }, 0xf);
+        CHECK (d.steps[Macho][0].stroke == DrumOpen && d.steps[Macho][8].stroke == DrumOpen && d.steps[Hembra][12].stroke == DrumOpen,
+               "derecho: macho open on 1 and 3, hembra open on 4");
+        Pattern m; generate (m, { Mambo, 4, 0, 0.0f, 0.5f }, 0xf);
+        CHECK (m.steps[Guira][0].stroke && m.steps[Guira][4].stroke && m.steps[Guira][6].stroke && m.steps[Guira][8].stroke
+               && m.steps[Guira][12].stroke && m.steps[Guira][14].stroke && ! m.steps[Guira][2].stroke,
+               "mambo guira plays 1, 2-and, 3, 4-and");
+        Pattern j; generate (j, { Majao, 4, 0, 0.0f, 0.5f }, 0xf);
+        bool downbeatsOnly = true;
+        for (int i = 0; i < 16; ++i) if ((i % 4) != 0 && (j.steps[Macho][(size_t) i].stroke == DrumOpen || j.steps[Hembra][(size_t) i].stroke == DrumOpen)) downbeatsOnly = false;
+        CHECK (downbeatsOnly && j.steps[Hembra][12].stroke == DrumOpen, "majao: open tones on the downbeats, low drum on 4");
+
+        Pattern r = d;
+        resizePattern (r, 16);
+        CHECK (r.bars == 16 && r.steps[Macho][4 * 16 + 8].stroke == d.steps[Macho][8].stroke, "growing a pattern repeats its content");
+    }
+
+    std::cout << "== DSP ==\n";
+    {
+        AlphaPerXProcessor p;
+        p.previewPlaying = true;
+        setParam (p, ParamIDs::style, Majao);
+        p.regenerateIfSettingsChanged();
+        for (double fs : { 44100.0, 48000.0, 96000.0, 192000.0 })
+        {
+            auto r = render (p, fs, 256, 6.0);
+            std::cout << "  fs " << fs << "  CPU " << String (r.load * 100.0, 3) << "% of one core, peak " << String (r.peak, 3) << ", rms " << String (r.rms, 4) << "\n";
+            CHECK (r.finite && r.peak < 0.85f, "finite, peaks below -1.5 dBFS (no limiting) at " + String (fs));
+            CHECK (r.rms > 0.005, "audible output at " + String (fs));
+            CHECK (r.load < 0.05, "CPU below 5% of a core");
+        }
+        for (int block : { 1, 7, 64, 333, 4096, 8192 })
+        {
+            auto r = render (p, 48000, block, 2.0);
+            CHECK (r.finite && r.peak < 1.0f && r.rms > 0.003, "block size " + String (block) + " (peak " + String (r.peak, 2) + ")");
+        }
+
+        // Worst case: mambo, 32 bars, full density, all lanes loud, room up, 8 kHz-ish tiny blocks
+        setParam (p, ParamIDs::style, Mambo); setParam (p, ParamIDs::bars, 5); setParam (p, ParamIDs::density, 1.0f);
+        setParam (p, ParamIDs::variation, 1.0f); setParam (p, ParamIDs::room, 1.0f); setParam (p, ParamIDs::output, 12.0f);
+        for (int l = 0; l < numLanes; ++l) setParam (p, ParamIDs::level (l), 6.0f);
+        setParam (p, ParamIDs::bongoDecay, 2.0f); setParam (p, ParamIDs::bellDecay, 2.0f); setParam (p, ParamIDs::guiraDecay, 2.0f);
+        p.regenerateIfSettingsChanged();
+        auto r = render (p, 192000, 32, 3.0);
+        std::cout << "  worst case CPU " << String (r.load * 100.0, 3) << "%, peak " << r.peak << "\n";
+        CHECK (r.finite && r.peak <= 1.0f, "extreme settings stay finite and under 0 dBFS");
+        CHECK (r.load < 0.08, "worst case CPU below 8% of a core");
+
+        // The downbeat right after PLAY must sound immediately, even with full humanize
+        {
+            AlphaPerXProcessor h;
+            h.previewPlaying = true;
+            setParam (h, ParamIDs::humanize, 1.0f);
+            AudioBuffer<float> cap;
+            render (h, 48000, 256, 0.03, &cap);
+            CHECK (cap.getMagnitude (0, 0, 48000 / 50) > 0.02f, "first downbeat plays within 20 ms of PLAY");
+        }
+
+        // Every sound model and stroke, through MIDI input (no transport)
+        AlphaPerXProcessor q;
+        q.setPlayConfigDetails (0, 2, 48000, 512);
+        q.prepareToPlay (48000, 512);
+        int silent = 0;
+        for (int model = 0; model < 4; ++model)
+        {
+            setParam (q, ParamIDs::guiraModel, (float) model); setParam (q, ParamIDs::bongoModel, (float) model); setParam (q, ParamIDs::bellModel, (float) jmin (2, model));
+            for (int l = 0; l < numLanes; ++l)
+                for (int s = 1; s <= numStrokes (l); ++s)
+                {
+                    AudioBuffer<float> b (2, 512); MidiBuffer m;
+                    m.addEvent (MidiMessage::noteOn (10, midiNoteFor (l, s), (uint8) 110), 0);
+                    float pk = 0;
+                    for (int k = 0; k < 20; ++k)
+                    {
+                        q.processBlock (b, m); m.clear();
+                        pk = jmax (pk, b.getMagnitude (0, 512));
+                    }
+                    if (! (pk > 0.02f && pk < 1.0f)) { ++silent; std::cout << "  model " << model << " lane " << l << " stroke " << s << " peak " << pk << "\n"; }
+                }
+        }
+        CHECK (silent == 0, "every model and stroke sounds (MIDI input mapping)");
+
+        // Short vs long guira stroke
+        auto energy = [&q] (int note)
+        {
+            AudioBuffer<float> b (2, 512); MidiBuffer m; double e = 0;
+            for (int k = 0; k < 30; ++k) { q.processBlock (b, m); m.clear(); }   // let previous ring out
+            m.addEvent (MidiMessage::noteOn (10, note, (uint8) 100), 0);
+            for (int k = 0; k < 20; ++k) { q.processBlock (b, m); m.clear(); e += b.getRMSLevel (0, 0, 512); }
+            return e;
+        };
+        CHECK (energy (74) > energy (73) * 1.5, "long guira scrape lasts longer than a short stroke");
+
+        // Capture demos for listening
+        for (int style = 0; style < numStyles; ++style)
+        {
+            AlphaPerXProcessor d;
+            d.previewPlaying = true;
+            setParam (d, ParamIDs::style, (float) style);
+            setParam (d, ParamIDs::bars, 2);  // 4 bars
+            d.regenerateIfSettingsChanged();
+            AudioBuffer<float> cap;
+            render (d, 48000, 512, 4 * 4 * 60.0 / 128.0, &cap);
+            writeWav (cap, 48000, outDir.getChildFile ("demo_" + styleNames()[style].toLowerCase() + ".wav"));
+        }
+    }
+
+    std::cout << "== MIDI ==\n";
+    {
+        AlphaPerXProcessor p;
+        p.previewPlaying = true;
+        setParam (p, ParamIDs::humanize, 0.0f);
+        setParam (p, ParamIDs::bars, 2);       // 4 bars
+        p.regenerateIfSettingsChanged();
+        const auto& pat = p.getPattern();
+        int hits = 0;
+        for (int l = 0; l < numLanes; ++l) hits += countHits (pat, l);
+        // exactly one loop = 4 bars at 128 bpm, stop a few ms before the loop point
+        auto r = render (p, 48000, 480, 4 * 4 * 60.0 / 128.0 - 0.003);
+        CHECK (r.midiNotes == hits, "MIDI output: one note per hit over one loop (" + String (r.midiNotes) + " / " + String (hits) + ")");
+
+        ExportOptions o; o.bpm = 128;
+        auto mf = buildMidiFile (pat, o);
+        int ons = 0;
+        for (int t = 0; t < mf.getNumTracks(); ++t)
+            for (auto* e : *mf.getTrack (t)) ons += e->message.isNoteOn() ? 1 : 0;
+        CHECK (ons == hits, "MIDI file contains every hit");
+        auto f = writeTempMidiFile (pat, o);
+        FileInputStream in (f);
+        MidiFile back;
+        CHECK (f.existsAsFile() && back.readFrom (in) && back.getTimeFormat() == 960, "temporary MIDI file for drag & drop is valid: " + f.getFileName());
+    }
+
+    std::cout << "== State ==\n";
+    {
+        AlphaPerXProcessor p;
+        setParam (p, ParamIDs::style, Mambo);
+        setParam (p, ParamIDs::bars, 3);
+        p.regenerateIfSettingsChanged();
+        p.setStep (Guira, 5, { GuiraShort, 99, 1, 0 });   // user edit
+        const Pattern before = p.getPattern();
+        MemoryBlock mb;
+        p.getStateInformation (mb);
+
+        AlphaPerXProcessor q;
+        q.setStateInformation (mb.getData(), (int) mb.getSize());
+        MessageManager::getInstance()->runDispatchLoopUntil (300);   // the generator timer must NOT overwrite it
+        const auto& after = q.getPattern();
+        CHECK (after.bars == 8 && std::memcmp (before.steps.data(), after.steps.data(), sizeof (before.steps)) == 0, "edited pattern restored exactly");
+
+        setParam (q, ParamIDs::style, Derecho);
+        MessageManager::getInstance()->runDispatchLoopUntil (300);
+        CHECK (countHits (q.getPattern(), Campana) == 0, "changing style regenerates (no bell in derecho)");
+
+        setParam (q, ParamIDs::lock (Guira), 1.0f);
+        const auto guiraBefore = q.getPattern().steps[Guira];
+        q.generateNew();
+        CHECK (std::memcmp (guiraBefore.data(), q.getPattern().steps[Guira].data(), sizeof (guiraBefore)) == 0, "locked lane survives GENERATE");
+    }
+
+    std::cout << "== GUI ==\n";
+    {
+        AlphaPerXProcessor p;
+        p.setPlayConfigDetails (0, 2, 48000, 512);
+        p.prepareToPlay (48000, 512);
+        std::unique_ptr<AudioProcessorEditor> ed (p.createEditor());
+        ed->setVisible (true);
+        auto& panel = static_cast<AlphaPerXEditor*> (ed.get())->getPanel();
+
+        auto snap = [&] (const String& name)
+        {
+            auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            outDir.getChildFile (name + ".png").deleteFile();
+            FileOutputStream os (outDir.getChildFile (name + ".png"));
+            PNGImageFormat().writeImageToStream (img, os);
+        };
+
+        setParam (p, ParamIDs::style, Derecho);
+        setParam (p, ParamIDs::bars, 3);
+        p.regenerateIfSettingsChanged();
+        p.playStep = 5; p.laneHit[0] = 1.0f; p.laneHit[1] = 1.0f; p.outPeakL = 0.5f; p.outPeakR = 0.4f;
+        for (int k = 0; k < 4; ++k) panel.timerTick();
+        snap ("ui_derecho");
+
+        setParam (p, ParamIDs::style, Mambo);
+        p.regenerateIfSettingsChanged();
+        p.uiPage = 1; p.playStep = 40;
+        for (int k = 0; k < 4; ++k) panel.timerTick();
+        snap ("ui_mambo");
+
+        auto timePaint = [&] (Rectangle<int> area, int reps)
+        {
+            Image img (Image::ARGB, ed->getWidth(), ed->getHeight(), true);
+            auto t0 = Clock::now();
+            for (int r = 0; r < reps; ++r)
+            {
+                Graphics g (img);
+                g.reduceClipRegion (area);
+                ed->paintEntireComponent (g, true);
+            }
+            return std::chrono::duration<double, std::milli> (Clock::now() - t0).count() / reps;
+        };
+
+        ed->setSize (MainPanel::W, MainPanel::H);
+        std::cout << "  full paint (cold caches): " << timePaint (ed->getLocalBounds(), 1) << " ms\n";
+        const double full = timePaint (ed->getLocalBounds(), 20);
+        std::cout << "  full paint (warm):        " << full << " ms\n";
+        const double column = timePaint ({ 560, 140, 24, 308 }, 200);
+        std::cout << "  playhead column repaint:  " << column << " ms\n";
+        const double meterT = timePaint ({ 1100, 20, 34, 60 }, 200);
+        std::cout << "  meter repaint:            " << meterT << " ms\n";
+        const double knob = timePaint ({ 24, 300, 74, 88 }, 200);
+        std::cout << "  single knob repaint:      " << knob << " ms\n";
+
+        // Timer tick while playing: playhead moves every tick, meters and LEDs change
+        auto t0 = Clock::now();
+        for (int k = 0; k < 600; ++k)
+        {
+            p.playStep = k % 64;
+            p.outPeakL = 0.1f + 0.4f * (float) (k % 7) / 7.0f;
+            p.laneHit[(size_t) (k % 4)] = 0.9f;
+            panel.timerTick();
+        }
+        const double tick = std::chrono::duration<double, std::milli> (Clock::now() - t0).count() / 600.0;
+        std::cout << "  timer tick:               " << tick << " ms\n";
+
+        // Editing a step re-renders the grid cache once
+        t0 = Clock::now();
+        for (int k = 0; k < 50; ++k)
+        {
+            p.setStep (Macho, k % 32, { DrumSlap, 110, 1, 0 });
+            panel.timerTick();
+            timePaint ({ 532, 140, 626, 308 }, 1);
+        }
+        const double edit = std::chrono::duration<double, std::milli> (Clock::now() - t0).count() / 50.0;
+        std::cout << "  step edit + grid re-render: " << edit << " ms\n";
+
+        CHECK (full < 40.0, "full repaint under 40 ms (software renderer)");
+        CHECK (column < 1.5 && meterT < 1.0, "playhead and meter repaints are cheap");
+        CHECK (tick < 1.0, "UI timer tick under 1 ms");
+        CHECK (edit < 25.0, "editing a step stays interactive");
+
+        ed->setSize (roundToInt (MainPanel::W * 1.5), roundToInt (MainPanel::H * 1.5));
+        snap ("ui_scaled_150");
+        std::cout << "  scaled 150% full paint (warm): " << timePaint (ed->getLocalBounds(), 5) << " ms\n";
+        ed = nullptr;
+    }
+
+    std::cout << (failures == 0 ? "ALL TESTS PASSED\n" : "SOME TESTS FAILED\n");
+    return failures == 0 ? 0 : 1;
+}

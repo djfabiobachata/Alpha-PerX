@@ -1,0 +1,18 @@
+ALPHA PERX - Windows installation
+=================================
+
+Easiest: run Alpha-PerX-...-Windows-Setup.exe from the release page.
+  (Not code-signed: if SmartScreen appears, click "More info" > "Run anyway".)
+  It installs:
+    C:\Program Files\Common Files\VST3\Alpha PerX.vst3   (plugin)
+    C:\Program Files\Alpha PerX\Alpha PerX.exe           (standalone app, Start menu shortcut)
+
+Manual install from this zip:
+  Copy the whole "Alpha PerX.vst3" folder to
+     C:\Program Files\Common Files\VST3\
+  "Alpha PerX.exe" is the standalone app: run it from any folder.
+  Restart your DAW and rescan plugins.
+
+FL Studio: Options > Manage plugins > Find more plugins. Alpha PerX is an INSTRUMENT
+(generator): add it to the Channel rack. It plays in sync when the song or pattern plays.
+To drop the MIDI: drag the DRAG MIDI button into the Playlist or into a Piano roll.

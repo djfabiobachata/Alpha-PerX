@@ -1,0 +1,23 @@
+ALPHA PERX - macOS installation
+===============================
+
+Easiest: use the .pkg installer from the release page.
+  Right-click the .pkg > Open (it is not notarized, so macOS asks once).
+  If macOS still blocks it: System Settings > Privacy & Security > "Open Anyway".
+  It installs:
+    /Library/Audio/Plug-Ins/VST3/Alpha PerX.vst3
+    /Library/Audio/Plug-Ins/Components/Alpha PerX.component   (AU)
+    /Applications/Alpha PerX.app                               (standalone)
+
+Manual install from this zip:
+  1. Copy "Alpha PerX.vst3"       to  /Library/Audio/Plug-Ins/VST3/
+     Copy "Alpha PerX.component"  to  /Library/Audio/Plug-Ins/Components/
+     Copy "Alpha PerX.app"        to  /Applications/
+  2. Remove the download quarantine (Terminal):
+       sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/Alpha PerX.vst3"
+       sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/Components/Alpha PerX.component"
+       sudo xattr -dr com.apple.quarantine "/Applications/Alpha PerX.app"
+  3. Restart your DAW and rescan plugins.
+
+Alpha PerX is an instrument: load it on an instrument / software-instrument track.
+Hosts: FL Studio, Logic Pro (AU), Ableton Live, Cubase, Studio One, Reaper, Bitwig.
