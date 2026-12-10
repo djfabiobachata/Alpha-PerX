@@ -101,7 +101,10 @@ public:
 
     // Editor state saved with the project
     float uiScale = 1.0f;
-    int uiPage = 0;
+    int uiPage = 0;              // page of the sequencer view
+    int uiBarsPerPage = 2;       // 2 in the normal view, 4 or 8 in the wide view
+    bool uiWide = false;
+    int uiWideBars = 4;
 
 private:
     void timerCallback() override { regenerateIfSettingsChanged(); freeUnusedKits(); }

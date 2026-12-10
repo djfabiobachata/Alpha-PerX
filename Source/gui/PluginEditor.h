@@ -18,6 +18,8 @@ public:
 
     void timerTick();
     void setStatus (const juce::String&);
+    void setWide (bool wide);              // wide sequencer view (4 or 8 bars, no sound knobs)
+    void setWideBars (int barsPerPage);    // 4 or 8
 
 private:
     void renderBackground (juce::Graphics&);
@@ -41,6 +43,7 @@ private:
     LedButton generateButton { "GENERATE" };
 
     // Sequencer
+    LedButton wideButton { "WIDE VIEW" }, view4 { "4 BARS" }, view8 { "8 BARS" };
     BarStrip barStrip;
     StepCells cells;
     juce::OwnedArray<LaneHeader> laneHeaders;

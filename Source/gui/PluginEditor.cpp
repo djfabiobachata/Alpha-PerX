@@ -13,6 +13,11 @@ namespace Layout
     const Rectangle<int> bongo  { 462, 468, 706, 222 };
     const Rectangle<int> footer { 12, 700, 1156, 62 };
     const Rectangle<int> cells  { 532, 140, 626, 308 };
+
+    // Wide view: full-width sequencer, generator moved under it, no sound panels
+    const Rectangle<int> wideSeq   { 12, 102, 1156, 404 };
+    const Rectangle<int> wideCells { 204, 140, 954, 356 };
+    const Rectangle<int> wideGen   { 12, 514, 1156, 176 };
     const int knobH = 88, knobY = 546;
 
     void knobRow (std::initializer_list<Component*> knobs, int x, int width, int y)
@@ -54,7 +59,7 @@ MainPanel::MainPanel (AlphaPerXProcessor& p)
     for (Component* c : std::initializer_list<Component*> {
              &playButton, &tempo, &hostSync, &midiOut, &patternLcd, &room, &output, &meter,
              &style, &bars, &fills, &variation, &density, &swing, &humanize, &generateButton,
-             &barStrip, &cells,
+             &wideButton, &view4, &view8, &barStrip, &cells,
              &guiraModel, &bongoModel,
              &guiraTune, &guiraDecay, &guiraTone, &guiraLevel, &guiraPan,
              &bongoTune, &bongoDecay, &bongoTone, &machoLevel, &machoPan, &hembraLevel, &hembraPan,
@@ -93,6 +98,18 @@ MainPanel::MainPanel (AlphaPerXProcessor& p)
         setStatus ("New pattern #" + String (proc.getPatternNumber()).paddedLeft ('0', 4) + " generated.");
     };
 
+    for (auto* b : { &wideButton, &view4, &view8 })
+    {
+        b->ledStyle = false;
+        b->fontSize = 11.5f;
+    }
+    wideButton.setTooltip ("Wide sequencer: see 4 or 8 bars at once (the sound panels are hidden, the generator moves below)");
+    wideButton.onClick = [this] { setWide (! proc.uiWide); };
+    view4.setTooltip ("Show 4 bars");
+    view8.setTooltip ("Show 8 bars");
+    view4.onClick = [this] { setWideBars (4); };
+    view8.onClick = [this] { setWideBars (8); };
+
     guiraModel.setTooltip ("Guira sound model (click the arrows or the name)");
     bongoModel.setTooltip ("Bongo sound model, shared by macho and hembra");
 
@@ -121,10 +138,37 @@ MainPanel::MainPanel (AlphaPerXProcessor& p)
     factoryButton.onClick = [this] { proc.useFactoryKit(); setStatus ("Factory kit loaded."); };
 
     setStatus ("Alpha PerX ready. Press PLAY or start your DAW.");
+    setWide (proc.uiWide);
     timerTick();
 }
 
 MainPanel::~MainPanel() = default;
+
+void MainPanel::setWide (bool w)
+{
+    const int firstBar = proc.uiPage * jmax (1, proc.uiBarsPerPage);
+    proc.uiWide = w;
+    proc.uiBarsPerPage = w ? proc.uiWideBars : 2;
+    proc.uiPage = firstBar / proc.uiBarsPerPage;
+
+    for (Component* c : std::initializer_list<Component*> { &guiraModel, &bongoModel, &guiraTune, &guiraDecay, &guiraTone, &guiraLevel, &guiraPan,
+                                                            &bongoTune, &bongoDecay, &bongoTone, &machoLevel, &machoPan, &hembraLevel, &hembraPan })
+        c->setVisible (! w);
+    view4.setVisible (w);
+    view8.setVisible (w);
+    wideButton.setToggleState (w, dontSendNotification);
+    wideButton.setButtonText (w ? "NORMAL VIEW" : "WIDE VIEW");
+    view4.setToggleState (proc.uiWideBars == 4, dontSendNotification);
+    view8.setToggleState (proc.uiWideBars == 8, dontSendNotification);
+    resized();
+    repaint();
+}
+
+void MainPanel::setWideBars (int n)
+{
+    proc.uiWideBars = n == 8 ? 8 : 4;
+    if (proc.uiWide) setWide (true);
+}
 
 void MainPanel::setStatus (const String& s)
 {
@@ -191,20 +235,38 @@ void MainPanel::resized()
     output.setBounds (1020, 12, 66, 78);
     meter.setBounds (1100, 20, 34, 60);
 
-    // Generator
-    style.setBounds (24, 158, 296, 32);
-    bars.setBounds (24, 214, 296, 26);
-    fills.setBounds (24, 266, 296, 26);
-    knobRow ({ &variation, &density, &swing, &humanize }, 22, 300, 300);
-    generateButton.setBounds (24, 398, 296, 46);
+    const bool wide = proc.uiWide;
+    if (! wide)
+    {
+        // Generator (left column)
+        style.setBounds (24, 158, 296, 32);
+        bars.setBounds (24, 214, 296, 26);
+        fills.setBounds (24, 266, 296, 26);
+        knobRow ({ &variation, &density, &swing, &humanize }, 22, 300, 300);
+        generateButton.setBounds (24, 398, 296, 46);
+        wideButton.setBounds (468, 110, 104, 22);
+    }
+    else
+    {
+        // Generator (strip under the sequencer)
+        style.setBounds (24, 564, 300, 32);
+        fills.setBounds (24, 630, 300, 28);
+        bars.setBounds (342, 564, 300, 32);
+        knobRow ({ &variation, &density, &swing, &humanize }, 660, 340, 554);
+        generateButton.setBounds (1010, 566, 146, 74);
+        wideButton.setBounds (140, 110, 108, 22);
+        view4.setBounds (256, 110, 70, 22);
+        view8.setBounds (330, 110, 70, 22);
+    }
 
     // Sequencer
+    const auto cellArea = wide ? Layout::wideCells : Layout::cells;
     barStrip.setBounds (640, 110, 518, 20);
-    cells.setBounds (Layout::cells);
+    cells.setBounds (cellArea);
     for (int l = 0; l < numLanes; ++l)
     {
-        auto rb = cells.rowBounds (l).translated (Layout::cells.getX(), Layout::cells.getY());
-        laneHeaders[l]->setBounds (354, rb.getY(), 170, rb.getHeight());
+        auto rb = cells.rowBounds (l).translated (cellArea.getX(), cellArea.getY());
+        laneHeaders[l]->setBounds (cellArea.getX() - 178, rb.getY(), 170, rb.getHeight());
     }
 
     // Modules
@@ -271,10 +333,19 @@ void MainPanel::renderBackground (Graphics& g)
         g.drawText ("OUT L R", Rectangle<float> (1094.0f, 80.0f, 46.0f, 10.0f), Justification::centred, false);
     }
 
-    Draw::panel (g, gen, "Generator");
-    Draw::panel (g, seq, "Sequencer");
-    Draw::panel (g, guira, "Guira");
-    Draw::panel (g, bongo, "Bongo  (Macho / Hembra)");
+    const bool wide = proc.uiWide;
+    if (wide)
+    {
+        Draw::panel (g, wideSeq, "Sequencer");
+        Draw::panel (g, wideGen, "Generator");
+    }
+    else
+    {
+        Draw::panel (g, gen, "Generator");
+        Draw::panel (g, seq, "Sequencer");
+        Draw::panel (g, guira, "Guira");
+        Draw::panel (g, bongo, "Bongo  (Macho / Hembra)");
+    }
 
     // Section labels
     auto label = [&g] (const String& t, int x, int y, int w = 296)
@@ -283,13 +354,25 @@ void MainPanel::renderBackground (Graphics& g)
         g.setColour (Theme::text.withAlpha (0.85f));
         g.drawText (t, x, y, w, 14, Justification::centredLeft, false);
     };
-    label ("STYLE", 26, 142);
-    label ("LENGTH (BARS)", 26, 198);
-    label ("FILL EVERY (BARS)", 26, 250);
+    if (wide)
+    {
+        label ("STYLE", 26, 548);
+        label ("FILL EVERY (BARS)", 26, 614);
+        label ("LENGTH (BARS)", 344, 548);
+        g.setFont (Theme::font (Theme::FontKind::Label, 11.5f));
+        g.setColour (Theme::textDim);
+        g.drawText ("Click a bar in the BARS strip to scroll through the pattern.", 344, 630, 300, 28, Justification::centredLeft, false);
+    }
+    else
+    {
+        label ("STYLE", 26, 142);
+        label ("LENGTH (BARS)", 26, 198);
+        label ("FILL EVERY (BARS)", 26, 250);
+    }
 
     // Sequencer frame
     {
-        auto c = Layout::cells.toFloat().expanded (4.0f);
+        auto c = (wide ? Layout::wideCells : Layout::cells).toFloat().expanded (4.0f);
         g.setColour (Colour (0xff0a0610));
         g.fillRoundedRectangle (c, 6.0f);
         g.setColour (Colour (0x40000000));
@@ -300,11 +383,14 @@ void MainPanel::renderBackground (Graphics& g)
     }
 
     // MIDI legends
+    if (! wide)
+    {
     g.setFont (Theme::font (Theme::FontKind::Mono, 11.0f));
     g.setColour (Theme::textDim.withAlpha (0.9f));
     g.drawText ("MIDI  73 SHORT  74 LONG", 24, 654, 416, 14, Justification::centredLeft, false);
     g.drawText ("MIDI  MACHO  60 OPEN  62 MUTE  63 SLAP  66 TIP", 474, 646, 682, 14, Justification::centredLeft, false);
     g.drawText ("      HEMBRA 61 OPEN  64 MUTE  65 SLAP  67 TIP", 474, 662, 682, 14, Justification::centredLeft, false);
+    }
 
     // Footer plate
     {

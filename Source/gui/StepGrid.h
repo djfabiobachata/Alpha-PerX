@@ -9,7 +9,8 @@
 class StepCells : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    static constexpr int cols = 32, rulerH = 16, rowGap = 6;
+    static constexpr int rulerH = 16, rowGap = 6;
+    int cols = 32;   // 16 steps per visible bar
     explicit StepCells (AlphaPerXProcessor&);
 
     void update();      // UI timer
@@ -29,7 +30,7 @@ private:
 
     AlphaPerXProcessor& proc;
     ImageCache cache;
-    int shownVersion = -1, shownPage = -1, shownBars = -1, playCol = -1;
+    int shownVersion = -1, shownPage = -1, shownBars = -1, shownBpp = -1, playCol = -1;
     int paintLane = -1; PerX::Step paintValue; int lastPaintCol = -1;
 };
 
@@ -46,7 +47,7 @@ public:
 private:
     juce::Rectangle<float> barRect (int bar) const;
     AlphaPerXProcessor& proc;
-    int shownBars = -1, shownPage = -1, playBar = -1, shownVersion = -1;
+    int shownBars = -1, shownPage = -1, shownBpp = -1, playBar = -1, shownVersion = -1;
 };
 
 //==============================================================================

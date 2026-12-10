@@ -24,6 +24,38 @@ namespace
         const auto ctr = cell.getCentre();
         const float d = jmin (cell.getWidth(), cell.getHeight());
 
+        // Narrow cells (wide view, 8 bars): tall glyphs that use the row height
+        if (cell.getWidth() < 14.0f)
+        {
+            const float w = cell.getWidth(), h = cell.getHeight();
+            g.setColour (c.withAlpha (a));
+            if (lane == Guira)
+            {
+                if (s.stroke == GuiraLong)
+                    g.fillRoundedRectangle ({ cell.getX() + 0.5f, ctr.y - h * 0.11f, cellW * (float) jmax (1, (int) s.len) - 2.0f, h * 0.22f }, 2.0f);
+                else
+                    g.fillRoundedRectangle (Rectangle<float> (w * 0.7f, h * 0.42f).withCentre (ctr), 1.5f);
+            }
+            else
+            {
+                const float barH = s.stroke == DrumOpen ? 0.5f : s.stroke == DrumSlap ? 0.62f : s.stroke == DrumMute ? 0.36f : 0.16f;
+                auto r = Rectangle<float> (w * 0.75f, h * barH).withCentre (ctr);
+                if (s.stroke == DrumMute) g.drawRoundedRectangle (r, 1.5f, 1.4f);
+                else g.fillRoundedRectangle (r, 1.5f);
+                if (s.stroke == DrumSlap)
+                {
+                    g.setColour (Colours::white.withAlpha (0.8f * a));
+                    g.fillRect (r.withHeight (3.0f));
+                }
+            }
+            if (s.vel >= 112)
+            {
+                g.setColour (Colours::white.withAlpha (0.85f));
+                g.fillEllipse (ctr.x - 1.5f, cell.getY() + 3.0f, 3.0f, 3.0f);
+            }
+            return;
+        }
+
         if (lane == Guira)
         {
             if (s.stroke == GuiraLong)
@@ -93,8 +125,8 @@ Rectangle<float> StepCells::cellRect (int lane, int col) const
 {
     const auto row = rowBounds (lane).toFloat();
     const float cw = (float) getWidth() / (float) cols;
-    const float gapExtra = (col >= 16 ? 2.0f : 0.0f);
-    return Rectangle<float> (row.getX() + cw * (float) col + 1.0f + gapExtra * 0.5f, row.getY(), cw - 2.0f, row.getHeight()).reduced (0.0f, 1.0f);
+    const float inset = cw < 10.0f ? 0.5f : 1.0f;
+    return Rectangle<float> (row.getX() + cw * (float) col + inset, row.getY(), cw - 2.0f * inset, row.getHeight()).reduced (0.0f, 1.0f);
 }
 
 Rectangle<int> StepCells::columnArea (int col) const
@@ -115,11 +147,14 @@ void StepCells::update()
 {
     const int v = proc.patternVersion.load();
     const int bars = proc.getPattern().bars;
-    const int pages = (bars + 1) / 2;
+    const int bpp = jlimit (1, 8, proc.uiBarsPerPage);
+    const int pages = (bars + bpp - 1) / bpp;
     proc.uiPage = jlimit (0, jmax (0, pages - 1), proc.uiPage);
-    if (v != shownVersion || proc.uiPage != shownPage || bars != shownBars)
+    if (v != shownVersion || proc.uiPage != shownPage || bars != shownBars || bpp != shownBpp)
     {
-        shownVersion = v; shownPage = proc.uiPage; shownBars = bars;
+        if (bpp != shownBpp && playCol >= 0) { repaint(); playCol = -1; }
+        shownVersion = v; shownPage = proc.uiPage; shownBars = bars; shownBpp = bpp;
+        cols = 16 * bpp;
         cache.invalidate();
         repaint();
     }
@@ -130,7 +165,6 @@ void StepCells::update()
     {
         const int pageStart = shownPage * cols;
         if (ps >= pageStart && ps < pageStart + cols) col = ps - pageStart;
-        else if (bars == 1 && ps < 16) col = ps;      // single bar: highlight the real bar only
     }
     if (col != playCol)
     {
@@ -147,17 +181,20 @@ void StepCells::render (Graphics& g)
     const int numSteps = pat.numSteps();
     const float cw = (float) getWidth() / (float) cols;
 
-    // Ruler: beat numbers
+    // Ruler: bar numbers, and beat numbers when there is room for them
     g.setFont (Theme::font (Theme::FontKind::Mono, 11.0f));
+    const bool beatNumbers = cw * 4.0f >= 36.0f;
     for (int c = 0; c < cols; c += 4)
     {
         const int beat = (c % 16) / 4 + 1;
-        const int barNo = shownPage * 2 + c / 16 + 1;
+        if (beat != 1 && ! beatNumbers) continue;
+        const int barNo = shownPage * shownBpp + c / 16 + 1;
         const bool inPattern = shownPage * cols + c < numSteps;
         g.setColour (beat == 1 ? Theme::orange.withAlpha (inPattern ? 1.0f : 0.35f) : Theme::textDim.withAlpha (inPattern ? 0.9f : 0.3f));
         const String label = beat == 1 ? "BAR " + String (barNo) : String (beat);
-        g.drawText (label, Rectangle<float> (cw * (float) c + 2.0f, 0.0f, cw * 4.0f, (float) rulerH - 2.0f), Justification::centredLeft, false);
+        g.drawText (label, Rectangle<float> (cw * (float) c + 2.0f, 0.0f, cw * (beat == 1 ? 16.0f : 4.0f), (float) rulerH - 2.0f), Justification::centredLeft, false);
     }
+    const float corner = jmin (3.0f, cw * 0.3f);
 
     for (int l = 0; l < numLanes; ++l)
     {
@@ -175,13 +212,14 @@ void StepCells::render (Graphics& g)
             if (c % 4 == 0) bgc = bgc.brighter (0.12f);
             if (! inPattern) bgc = Colour (0xff100b16);
             g.setColour (bgc);
-            g.fillRoundedRectangle (cell, 3.0f);
+            g.fillRoundedRectangle (cell, corner);
         }
     }
 
-    // Bar separator
+    // Bar separators
     g.setColour (Theme::orange.withAlpha (0.35f));
-    g.fillRect (cw * 16.0f - 0.5f, (float) rulerH, 2.0f, (float) getHeight() - rulerH);
+    for (int c = 16; c < cols; c += 16)
+        g.fillRect (cw * (float) c - 1.0f, (float) rulerH, 2.0f, (float) getHeight() - rulerH);
 
     // Strokes (drawn after the cells so long guira scrapes can overlap the next cell)
     for (int l = 0; l < numLanes; ++l)
@@ -194,11 +232,14 @@ void StepCells::render (Graphics& g)
                 drawStroke (g, l, s, cellRect (l, c), cw);
         }
 
-    if (shownBars == 1)
+    // Past the end of the pattern: it loops
+    const int visibleEnd = numSteps - shownPage * cols;
+    if (visibleEnd < cols)
     {
         g.setColour (Theme::textDim.withAlpha (0.6f));
         g.setFont (Theme::font (Theme::FontKind::Label, 12.0f));
-        g.drawText ("1-BAR LOOP", Rectangle<float> (cw * 16.0f, (float) rulerH, cw * 16.0f, (float) getHeight() - rulerH), Justification::centred, false);
+        g.drawText ("LOOPS TO BAR 1", Rectangle<float> (cw * (float) visibleEnd, (float) rulerH, cw * (float) (cols - visibleEnd), (float) getHeight() - rulerH),
+                    Justification::centred, false);
     }
 }
 
@@ -283,9 +324,10 @@ void BarStrip::update()
     const int ps = proc.playStep.load();
     const int pb = ps >= 0 ? ps / stepsPerBar : -1;
     const int v = proc.patternVersion.load();
-    if (bars != shownBars || proc.uiPage != shownPage || v != shownVersion)
+    const int bpp = jlimit (1, 8, proc.uiBarsPerPage);
+    if (bars != shownBars || proc.uiPage != shownPage || v != shownVersion || bpp != shownBpp)
     {
-        shownBars = bars; shownPage = proc.uiPage; shownVersion = v;
+        shownBars = bars; shownPage = proc.uiPage; shownVersion = v; shownBpp = bpp;
         repaint();
     }
     if (pb != playBar)
@@ -303,7 +345,7 @@ void BarStrip::paint (Graphics& g)
     {
         auto r = barRect (b);
         const bool used = b < shownBars;
-        const bool onPage = b / 2 == shownPage;
+        const bool onPage = b / jmax (1, shownBpp) == shownPage;
         Colour c = ! used ? Colour (0xff120b1a) : onPage ? Theme::orange : Colour (0xff3b2660);
         if (b == playBar && used) c = onPage ? Theme::orangeHot : Theme::violetBright;
         g.setColour (c);
@@ -327,7 +369,7 @@ void BarStrip::paint (Graphics& g)
 void BarStrip::mouseDown (const MouseEvent& e)
 {
     const int bar = jlimit (0, maxBars - 1, (int) ((float) e.x / ((float) getWidth() / (float) maxBars)));
-    if (bar < shownBars) proc.uiPage = bar / 2;
+    if (bar < shownBars) proc.uiPage = bar / jmax (1, proc.uiBarsPerPage);
 }
 
 //==============================================================================

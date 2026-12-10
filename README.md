@@ -4,6 +4,8 @@
 
 ![Alpha PerX](docs/screenshot.png)
 
+![Alpha PerX wide view](docs/screenshot-wide.png)
+
 - **Formats:** VST3 (macOS + Windows), AU (macOS), Standalone app (macOS + Windows)
 - **Platforms:** macOS 10.13+ (Universal: Apple Silicon + Intel), Windows 10/11 x64
 - **Hosts:** FL Studio, Ableton Live, Logic Pro, Cubase, Studio One, Reaper, Bitwig and any other VST3 / AU host
@@ -77,6 +79,8 @@ Swing and Humanize are applied while playing and are also written into the expor
 ### Sequencer
 
 The grid shows two bars at a time. Click a bar in the **BARS** strip above the grid to choose the page. The playhead follows playback.
+
+**WIDE VIEW** opens a full-width sequencer that shows **4 or 8 bars** at once (choose with **4 BARS** / **8 BARS**). In this view the sound panels are hidden and the Generator controls move below the sequencer. **NORMAL VIEW** goes back. The view is saved with the project.
 
 - **Click** a step: next stroke (for example, bongo Open → Muted → Slap → Tip → empty).
 - **Right-click**: clear the step.

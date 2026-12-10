@@ -442,6 +442,37 @@ int main (int argc, char** argv)
         CHECK (tick < 1.0, "UI timer tick under 1 ms");
         CHECK (edit < 25.0, "editing a step stays interactive");
 
+        // Wide view, 8 bars
+        setParam (p, ParamIDs::bars, 4);   // 16 bars
+        p.regenerateIfSettingsChanged();
+        panel.setWide (true);
+        panel.setWideBars (8);
+        p.uiPage = 0; p.playStep = 37;
+        for (int k = 0; k < 4; ++k) panel.timerTick();
+        snap ("ui_wide_8");
+        const double wideFull = timePaint (ed->getLocalBounds(), 20);
+        const double wideCol = timePaint ({ 300, 140, 12, 356 }, 200);
+        std::cout << "  wide view full paint: " << wideFull << " ms, playhead column: " << wideCol << " ms\n";
+        t0 = Clock::now();
+        for (int k = 0; k < 20; ++k)
+        {
+            p.setStep (Hembra, k * 3, { DrumOpen, 100, 1, 0 });
+            panel.timerTick();
+            timePaint ({ 204, 140, 954, 356 }, 1);
+        }
+        const double wideEdit = std::chrono::duration<double, std::milli> (Clock::now() - t0).count() / 20.0;
+        std::cout << "  wide view step edit + re-render: " << wideEdit << " ms\n";
+        CHECK (wideFull < 40.0 && wideCol < 1.5 && wideEdit < 30.0, "wide view stays fast");
+        panel.setWideBars (4);
+        for (int k = 0; k < 4; ++k) panel.timerTick();
+        snap ("ui_wide_4");
+        MemoryBlock wideState; p.getStateInformation (wideState);
+        AlphaPerXProcessor w2; w2.setStateInformation (wideState.getData(), (int) wideState.getSize());
+        CHECK (w2.uiWide && w2.uiWideBars == 4, "wide view is saved with the project");
+        panel.setWide (false);
+        for (int k = 0; k < 4; ++k) panel.timerTick();
+        CHECK (p.uiBarsPerPage == 2, "back to the normal view");
+
         ed->setSize (roundToInt (MainPanel::W * 1.5), roundToInt (MainPanel::H * 1.5));
         snap ("ui_scaled_150");
         std::cout << "  scaled 150% full paint (warm): " << timePaint (ed->getLocalBounds(), 5) << " ms\n";

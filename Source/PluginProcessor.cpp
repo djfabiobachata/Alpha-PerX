@@ -534,6 +534,9 @@ void AlphaPerXProcessor::getStateInformation (MemoryBlock& destData)
     state.appendChild (pt, nullptr);
     state.setProperty ("uiScale", uiScale, nullptr);
     state.setProperty ("uiPage", uiPage, nullptr);
+    state.setProperty ("uiBarsPerPage", uiBarsPerPage, nullptr);
+    state.setProperty ("uiWide", uiWide, nullptr);
+    state.setProperty ("uiWideBars", uiWideBars, nullptr);
     state.setProperty ("userKit", userKitPath, nullptr);
     state.setProperty ("version", ALPHA_VERSION_STRING, nullptr);
 
@@ -551,6 +554,10 @@ void AlphaPerXProcessor::setStateInformation (const void* data, int sizeInBytes)
     const auto pt = state.getChildWithName ("PATTERN");
     uiScale = (float) state.getProperty ("uiScale", 1.0f);
     uiPage = (int) state.getProperty ("uiPage", 0);
+    uiWide = (bool) state.getProperty ("uiWide", false);
+    uiWideBars = (int) state.getProperty ("uiWideBars", 4) == 8 ? 8 : 4;
+    uiBarsPerPage = uiWide ? uiWideBars : 2;
+    for (auto id : { "uiBarsPerPage", "uiWide", "uiWideBars" }) state.removeProperty (id, nullptr);
     const String kitPath = state.getProperty ("userKit", "").toString();
     if (kitPath != userKitPath)
     {
