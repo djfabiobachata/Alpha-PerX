@@ -41,69 +41,60 @@ namespace PerX::dsp
     };
 
     // Stroke banks: [lane][stroke 1..4][velocity layer 0..2] -> round robins.
-    // Campana has two banks (two different bells).
     struct Kit
     {
         static constexpr int numLayers = 3;
         using RoundRobins = std::vector<Sample>;
         std::array<std::array<std::array<RoundRobins, numLayers>, 5>, numLanes> slots;
-        std::array<std::array<RoundRobins, numLayers>, 5> bell2;
         juce::String name;
         bool isUser = false;
         int numFiles = 0;
 
-        RoundRobins& bank (int lane, int stroke, int layer, int bellBank)
+        RoundRobins& bank (int lane, int stroke, int layer)
         {
-            if (lane == Campana && bellBank == 1) return bell2[(size_t) stroke][(size_t) layer];
             return slots[(size_t) lane][(size_t) stroke][(size_t) layer];
         }
-        bool strokeEmpty (int lane, int stroke, int bellBank) const
+        bool strokeEmpty (int lane, int stroke) const
         {
-            auto& s = (lane == Campana && bellBank == 1) ? bell2[(size_t) stroke] : slots[(size_t) lane][(size_t) stroke];
+            auto& s = slots[(size_t) lane][(size_t) stroke];
             for (auto& l : s) if (! l.empty()) return false;
             return true;
         }
-        const RoundRobins* find (int lane, int stroke, int layer, int bellBank) const noexcept
+        const RoundRobins* find (int lane, int stroke, int layer) const noexcept
         {
-            auto& s = (lane == Campana && bellBank == 1) ? bell2[(size_t) stroke] : slots[(size_t) lane][(size_t) stroke];
+            auto& s = slots[(size_t) lane][(size_t) stroke];
             for (int d = 0; d < numLayers; ++d)   // the requested layer, else the nearest available one
                 for (int l : { layer - d, layer + d })
                     if (l >= 0 && l < numLayers && ! s[(size_t) l].empty())
                         return &s[(size_t) l];
-            if (lane == Campana && bellBank == 1) return find (lane, stroke, layer, 0);
             return nullptr;
         }
     };
 
-    // Parses names like "macho_open_v3_rr1.wav", "guira-long 2.wav", "Campana Mouth.wav", "bell2_neck.wav".
-    inline bool parseSampleName (const juce::String& fileName, int& lane, int& stroke, int& layer, int& bellBank)
+    // Parses names like "macho_open_v3_rr1.wav", "guira-long 2.wav", "Hembra Slap.wav".
+    inline bool parseSampleName (const juce::String& fileName, int& lane, int& stroke, int& layer)
     {
         auto n = fileName.toLowerCase().upToLastOccurrenceOf (".", false, false).replaceCharacters ("- .", "___");
         juce::StringArray t;
         t.addTokens (n, "_", "");
         t.removeEmptyStrings();
-        lane = stroke = -1; layer = 1; bellBank = 0;
+        lane = stroke = -1; layer = 1;
         for (auto& s : t)
         {
             if (s == "guira" || s == juce::String (juce::CharPointer_UTF8 ("g\xc3\xbcira"))) lane = Guira;
             else if (s == "macho") lane = Macho;
             else if (s == "hembra") lane = Hembra;
-            else if (s == "campana" || s == "bell" || s == "bell1" || s == "cowbell") lane = Campana;
-            else if (s == "bell2" || s == "campana2") { lane = Campana; bellBank = 1; }
             else if (s == "short") stroke = GuiraShort;
             else if (s == "long") stroke = GuiraLong;
             else if (s == "open") stroke = DrumOpen;
             else if (s == "mute" || s == "muted" || s == "closed") stroke = DrumMute;
             else if (s == "slap") stroke = DrumSlap;
             else if (s == "tip" || s == "thumb") stroke = DrumTip;
-            else if (s == "mouth") stroke = BellMouth;
-            else if (s == "neck") stroke = BellNeck;
             else if (s.length() == 2 && s[0] == 'v' && juce::CharacterFunctions::isDigit (s[1]))
                 layer = juce::jlimit (0, 2, s.getTrailingIntValue() - 1);
         }
         if (lane < 0 || stroke < 0) return false;
         if (lane == Guira)   return stroke == GuiraShort || stroke == GuiraLong;
-        if (lane == Campana) return stroke == BellMouth || stroke == BellNeck;
         return stroke >= DrumOpen && stroke <= DrumTip;
     }
 
@@ -214,12 +205,10 @@ namespace PerX::dsp
     };
 
     // Character presets per model, added to the user's Tone and multiplied with Decay
-    struct Character { float tone, decay; int bellBank; };
-    inline Character guiraCharacter (int m) { static const Character c[] = { { 0, 1, 0 }, { 0.45f, 1, 0 }, { -0.35f, 1, 0 }, { 0.1f, 0.55f, 0 } }; return c[juce::jlimit (0, 3, m)]; }
-    inline Character bongoCharacter (int m) { static const Character c[] = { { 0, 1, 0 }, { -0.3f, 1, 0 }, { 0.4f, 1, 0 }, { 0.15f, 0.5f, 0 } }; return c[juce::jlimit (0, 3, m)]; }
-    inline Character bellCharacter  (int m) { static const Character c[] = { { 0, 1, 0 }, { 0, 1, 1 }, { 0.45f, 0.8f, 0 } }; return c[juce::jlimit (0, 2, m)]; }
+    struct Character { float tone, decay; };
+    inline Character guiraCharacter (int m) { static const Character c[] = { { 0, 1 }, { 0.45f, 1 }, { -0.35f, 1 }, { 0.1f, 0.55f } }; return c[juce::jlimit (0, 3, m)]; }
+    inline Character bongoCharacter (int m) { static const Character c[] = { { 0, 1 }, { -0.3f, 1 }, { 0.4f, 1 }, { 0.15f, 0.5f } }; return c[juce::jlimit (0, 3, m)]; }
 
     inline juce::StringArray guiraModels() { return { "Natural", "Bright", "Dark", "Tight" }; }
     inline juce::StringArray bongoModels() { return { "Natural", "Warm", "Bright", "Tight" }; }
-    inline juce::StringArray bellModels()  { return { "Mambo Bell", "Big Bell", "Bright Bell" }; }
 }

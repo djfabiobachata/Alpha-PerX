@@ -8,13 +8,12 @@
 // Everything here is plain data, so the audio thread can read a Pattern without locks.
 namespace PerX
 {
-    enum Lane { Guira = 0, Macho, Hembra, Campana, numLanes };
+    enum Lane { Guira = 0, Macho, Hembra, numLanes };
     enum Style { Derecho = 0, Majao, Mambo, numStyles };
 
     // Stroke ids per lane (0 = rest).
     enum GuiraStroke : uint8_t { GuiraShort = 1, GuiraLong = 2 };
     enum DrumStroke  : uint8_t { DrumOpen = 1, DrumMute = 2, DrumSlap = 3, DrumTip = 4 };
-    enum BellStroke  : uint8_t { BellMouth = 1, BellNeck = 2 };
 
     constexpr int stepsPerBeat = 4;
     constexpr int stepsPerBar  = 16;
@@ -33,7 +32,7 @@ namespace PerX
     {
         int bars = 4;
         std::array<std::array<Step, maxSteps>, numLanes> steps {};
-        std::array<uint32_t, numLanes> laneSeed { 1, 2, 3, 4 };
+        std::array<uint32_t, numLanes> laneSeed { 1, 2, 3 };
         uint32_t settingsHash = 0;  // generator settings this pattern was generated from
 
         int numSteps() const noexcept { return bars * stepsPerBar; }

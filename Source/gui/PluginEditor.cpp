@@ -9,9 +9,8 @@ namespace Layout
     const Rectangle<int> top    { 10, 8, 1160, 84 };
     const Rectangle<int> gen    { 12, 102, 320, 356 };
     const Rectangle<int> seq    { 342, 102, 826, 356 };
-    const Rectangle<int> guira  { 12, 468, 320, 222 };
-    const Rectangle<int> bongo  { 342, 468, 470, 222 };
-    const Rectangle<int> bell   { 822, 468, 346, 222 };
+    const Rectangle<int> guira  { 12, 468, 440, 222 };
+    const Rectangle<int> bongo  { 462, 468, 706, 222 };
     const Rectangle<int> footer { 12, 700, 1156, 62 };
     const Rectangle<int> cells  { 532, 140, 626, 308 };
     const int knobH = 88, knobY = 546;
@@ -41,17 +40,14 @@ MainPanel::MainPanel (AlphaPerXProcessor& p)
       variation (state, ParamIDs::variation, "VARIATION"), density (state, ParamIDs::density, "DENSITY"),
       swing (state, ParamIDs::swing, "SWING"), humanize (state, ParamIDs::humanize, "HUMANIZE"),
       barStrip (p), cells (p),
-      guiraModel (state, ParamIDs::guiraModel), bongoModel (state, ParamIDs::bongoModel), bellModel (state, ParamIDs::bellModel),
+      guiraModel (state, ParamIDs::guiraModel), bongoModel (state, ParamIDs::bongoModel),
       guiraTune (state, ParamIDs::guiraTune, "TUNE", true), guiraDecay (state, ParamIDs::guiraDecay, "LENGTH"),
       guiraTone (state, ParamIDs::guiraTone, "TONE", true), guiraLevel (state, ParamIDs::level (Guira), "LEVEL"),
       guiraPan (state, ParamIDs::pan (Guira), "PAN", true),
       bongoTune (state, ParamIDs::bongoTune, "TUNE", true), bongoDecay (state, ParamIDs::bongoDecay, "DECAY"),
       bongoTone (state, ParamIDs::bongoTone, "TONE", true),
       machoLevel (state, ParamIDs::level (Macho), "MACHO"), machoPan (state, ParamIDs::pan (Macho), "M. PAN", true),
-      hembraLevel (state, ParamIDs::level (Hembra), "HEMBRA"), hembraPan (state, ParamIDs::pan (Hembra), "H. PAN", true),
-      bellTune (state, ParamIDs::bellTune, "TUNE", true), bellDecay (state, ParamIDs::bellDecay, "DECAY"),
-      bellTone (state, ParamIDs::bellTone, "TONE", true), bellLevel (state, ParamIDs::level (Campana), "LEVEL"),
-      bellPan (state, ParamIDs::pan (Campana), "PAN", true)
+      hembraLevel (state, ParamIDs::level (Hembra), "HEMBRA"), hembraPan (state, ParamIDs::pan (Hembra), "H. PAN", true)
 {
     setOpaque (true);
 
@@ -59,10 +55,9 @@ MainPanel::MainPanel (AlphaPerXProcessor& p)
              &playButton, &tempo, &hostSync, &midiOut, &patternLcd, &room, &output, &meter,
              &style, &bars, &fills, &variation, &density, &swing, &humanize, &generateButton,
              &barStrip, &cells,
-             &guiraModel, &bongoModel, &bellModel,
+             &guiraModel, &bongoModel,
              &guiraTune, &guiraDecay, &guiraTone, &guiraLevel, &guiraPan,
              &bongoTune, &bongoDecay, &bongoTone, &machoLevel, &machoPan, &hembraLevel, &hembraPan,
-             &bellTune, &bellDecay, &bellTone, &bellLevel, &bellPan,
              &dragAll, &exportButton, &kitButton, &factoryButton, &info })
         addAndMakeVisible (c);
 
@@ -100,7 +95,6 @@ MainPanel::MainPanel (AlphaPerXProcessor& p)
 
     guiraModel.setTooltip ("Guira sound model (click the arrows or the name)");
     bongoModel.setTooltip ("Bongo sound model, shared by macho and hembra");
-    bellModel.setTooltip ("Campana (bongo bell) sound model");
 
     dragAll.createFile = [this]
     {
@@ -120,7 +114,7 @@ MainPanel::MainPanel (AlphaPerXProcessor& p)
     exportButton.onClick = [this] { exportMidi(); };
 
     kitButton.ledStyle = false;
-    kitButton.setTooltip ("Load your own sounds: choose a folder of WAV files named like guira_long_1.wav, macho_open.wav, campana_neck.wav (see the README)");
+    kitButton.setTooltip ("Load your own sounds: choose a folder of WAV files named like guira_long_1.wav, macho_open.wav, hembra_slap.wav (see the README)");
     kitButton.onClick = [this] { chooseKit(); };
     factoryButton.ledStyle = false;
     factoryButton.setTooltip ("Back to the built-in sounds");
@@ -214,12 +208,10 @@ void MainPanel::resized()
     }
 
     // Modules
-    guiraModel.setBounds (24, 508, 296, 30);
-    knobRow ({ &guiraTune, &guiraDecay, &guiraTone, &guiraLevel, &guiraPan }, 20, 304, knobY);
-    bongoModel.setBounds (354, 508, 446, 30);
-    knobRow ({ &bongoTune, &bongoDecay, &bongoTone, &machoLevel, &machoPan, &hembraLevel, &hembraPan }, 350, 454, knobY);
-    bellModel.setBounds (834, 508, 322, 30);
-    knobRow ({ &bellTune, &bellDecay, &bellTone, &bellLevel, &bellPan }, 830, 330, knobY);
+    guiraModel.setBounds (24, 508, 416, 30);
+    knobRow ({ &guiraTune, &guiraDecay, &guiraTone, &guiraLevel, &guiraPan }, 24, 416, knobY);
+    bongoModel.setBounds (474, 508, 682, 30);
+    knobRow ({ &bongoTune, &bongoDecay, &bongoTone, &machoLevel, &machoPan, &hembraLevel, &hembraPan }, 474, 682, knobY);
 
     // Footer
     dragAll.setBounds (24, 711, 212, 40);
@@ -283,7 +275,6 @@ void MainPanel::renderBackground (Graphics& g)
     Draw::panel (g, seq, "Sequencer");
     Draw::panel (g, guira, "Guira");
     Draw::panel (g, bongo, "Bongo  (Macho / Hembra)");
-    Draw::panel (g, bell, "Campana");
 
     // Section labels
     auto label = [&g] (const String& t, int x, int y, int w = 296)
@@ -311,13 +302,9 @@ void MainPanel::renderBackground (Graphics& g)
     // MIDI legends
     g.setFont (Theme::font (Theme::FontKind::Mono, 11.0f));
     g.setColour (Theme::textDim.withAlpha (0.9f));
-    g.drawText ("MIDI  73 SHORT  74 LONG", 24, 646, 296, 14, Justification::centredLeft, false);
-    g.drawText ("MIDI MACHO 60 OPEN 62 MUTE 63 SLAP 66 TIP", 354, 646, 446, 14, Justification::centredLeft, false);
-    g.drawText ("    HEMBRA 61 OPEN 64 MUTE 65 SLAP 67 TIP", 354, 662, 446, 14, Justification::centredLeft, false);
-    g.drawText ("MIDI  56 MOUTH  57 NECK", 834, 646, 322, 14, Justification::centredLeft, false);
-    g.setColour (Theme::orange.withAlpha (0.75f));
-    g.setFont (Theme::font (Theme::FontKind::Label, 11.5f));
-    g.drawText ("Generated in MAMBO (the bongo player takes the bell)", 834, 662, 322, 14, Justification::centredLeft, false);
+    g.drawText ("MIDI  73 SHORT  74 LONG", 24, 654, 416, 14, Justification::centredLeft, false);
+    g.drawText ("MIDI  MACHO  60 OPEN  62 MUTE  63 SLAP  66 TIP", 474, 646, 682, 14, Justification::centredLeft, false);
+    g.drawText ("      HEMBRA 61 OPEN  64 MUTE  65 SLAP  67 TIP", 474, 662, 682, 14, Justification::centredLeft, false);
 
     // Footer plate
     {

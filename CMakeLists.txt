@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(AlphaPerX VERSION 1.2.1 LANGUAGES C CXX)
+project(AlphaPerX VERSION 1.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -50,7 +50,7 @@ juce_add_plugin(AlphaPerX
     COPY_PLUGIN_AFTER_BUILD     FALSE
     VST3_CATEGORIES             Instrument Drum
     AU_MAIN_TYPE                kAudioUnitType_MusicDevice
-    DESCRIPTION                 "Latin percussion generator: guira, bongo and campana for bachata")
+    DESCRIPTION                 "Latin percussion generator: guira and bongo for bachata")
 
 file(GLOB ALPHA_SAMPLES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/samples/*.wav)
 

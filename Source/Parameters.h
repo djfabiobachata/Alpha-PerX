@@ -29,10 +29,6 @@ namespace ParamIDs
     inline constexpr const char* bongoTune  = "bongoTune";
     inline constexpr const char* bongoDecay = "bongoDecay";
     inline constexpr const char* bongoTone  = "bongoTone";
-    inline constexpr const char* bellModel  = "bellModel";
-    inline constexpr const char* bellTune   = "bellTune";
-    inline constexpr const char* bellDecay  = "bellDecay";
-    inline constexpr const char* bellTone   = "bellTone";
 
     // Master
     inline constexpr const char* room   = "room";
@@ -103,11 +99,10 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     };
     addSound (ParamIDs::guiraModel, ParamIDs::guiraTune, ParamIDs::guiraDecay, ParamIDs::guiraTone, "Guira", PerX::dsp::guiraModels(), "Length");
     addSound (ParamIDs::bongoModel, ParamIDs::bongoTune, ParamIDs::bongoDecay, ParamIDs::bongoTone, "Bongo", PerX::dsp::bongoModels(), "Decay");
-    addSound (ParamIDs::bellModel,  ParamIDs::bellTune,  ParamIDs::bellDecay,  ParamIDs::bellTone,  "Campana", PerX::dsp::bellModels(), "Decay");
 
     // Mixer
-    static const float defaultLevels[PerX::numLanes] = { -2.0f, 0.0f, 0.0f, -4.0f };
-    static const float defaultPans[PerX::numLanes]   = { 0.25f, -0.18f, 0.12f, -0.3f };
+    static const float defaultLevels[PerX::numLanes] = { -2.0f, 0.0f, 0.0f };
+    static const float defaultPans[PerX::numLanes]   = { 0.25f, -0.18f, 0.12f };
     auto levelRange = NormalisableRange<float> (-60.0f, 6.0f, 0.1f);
     levelRange.setSkewForCentre (-12.0f);
     for (int l = 0; l < PerX::numLanes; ++l)

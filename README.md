@@ -1,6 +1,6 @@
 # Alpha PerX
 
-**A Latin percussion generator for bachata.** Alpha PerX writes and plays güira, bongo and campana parts in the three bachata sections, **Derecho**, **Majao** and **Mambo**, for patterns up to **32 bars** long. The sounds are real recordings built into the plugin, and you can swap in your own samples with a **User Kit**. Drag the pattern into your DAW as a MIDI clip, or let Alpha PerX play it in sync with your song.
+**A Latin percussion generator for bachata.** Alpha PerX writes and plays güira and bongo (macho + hembra) parts in the three bachata sections, **Derecho**, **Majao** and **Mambo**, for patterns up to **32 bars** long. The sounds are real recordings built into the plugin, and you can swap in your own samples with a **User Kit**. Drag the pattern into your DAW as a MIDI clip, or let Alpha PerX play it in sync with your song.
 
 ![Alpha PerX](docs/screenshot.png)
 
@@ -48,13 +48,12 @@ On Windows, if SmartScreen appears, click *More info → Run anyway*.
 
 ## The three bachata sections
 
-| Style | Where it is used | Güira | Bongo | Campana |
-|---|---|---|---|---|
-| **Derecho** | verses | straight even eighths ("1 and 2 and 3 and 4 and..."); fills add 16th pickups and two long scrapes | all eighths; open tones on the high drum (macho) on beats 1 and 3, the low drum (hembra) on 4 | — |
-| **Majao** | choruses | short strokes on the downbeats only; fills mix long scrapes and 16ths | downbeats only, all four even, low drum still on 4 | — |
-| **Mambo** | solos, bridges | the strict "1, 2-and, 3, 4-and" figure, played hard | driving, with slaps and open low tones | bell on every beat (mouth) with the neck on the off-beats |
+| Style | Where it is used | Güira | Bongo |
+|---|---|---|---|
+| **Derecho** | verses | straight even eighths ("1 and 2 and 3 and 4 and..."); fills add 16th pickups and two long scrapes | all eighths; open tones on the high drum (macho) on beats 1 and 3, the low drum (hembra) on 4 |
+| **Majao** | choruses | short strokes on the downbeats only; fills mix long scrapes and 16ths | downbeats only, all four even, low drum still on 4 |
+| **Mambo** | solos, bridges | the strict "1, 2-and, 3, 4-and" figure, played hard | driving, with slaps and open low tones |
 
-In the mambo the bongo player usually switches to the bell, so the **Campana** lane is generated only in Mambo. You can still draw bell hits by hand in any style.
 
 Fills are rolls on the last beat (or the last two beats) of the bar before each new phrase. The next downbeat is accented.
 
@@ -94,7 +93,6 @@ Changing a generator setting regenerates the unlocked lanes, which replaces your
 |---|---|
 | Güira | long bar = long scrape, short bar = short stroke |
 | Macho / Hembra | ● open, ◎ muted, ✦ slap, • tip (thumb / fingertip) |
-| Campana | ■ mouth, □ neck |
 
 A white dot in the corner marks an accent.
 
@@ -103,12 +101,11 @@ A white dot in the corner marks an accent.
 The factory kit is made from real recordings (multi-velocity, with round robins so repeated hits never sound identical):
 
 - **Bongo**: real macho and hembra recordings, open and muted strokes in three velocity layers. The slap is made from the hardest muted hits with a sharpened attack, and the tip (thumb / fingertip) from the softest ones.
-- **Campana**: two real bells, struck on the mouth and muted for the neck stroke.
 - **Güira**: real güira recordings, sliced stroke by stroke from loops played by the author of Alpha PerX: short strokes in three velocity layers and long scrapes in two, with several round robins for each.
 
 | Control | What it does |
 |---|---|
-| **Model** | Güira: *Natural, Bright, Dark, Tight*. Bongo: *Natural, Warm, Bright, Tight*. Campana: *Mambo Bell, Big Bell, Bright Bell* |
+| **Model** | Güira: *Natural, Bright, Dark, Tight*. Bongo: *Natural, Warm, Bright, Tight*. |
 | **Tune** | ±12 semitones |
 | **Decay** (güira: **Length**) | 100 % = the natural ring of the recording; lower values shorten it. For the güira it sets how long the long scrape lasts |
 | **Tone** | darker (left) or brighter (right) |
@@ -125,7 +122,6 @@ Click **USER KIT** and choose a folder of WAV, AIFF or FLAC files. Alpha PerX re
 | Güira | `guira` + `short` or `long` | `guira_long_1.wav` |
 | Bongo high | `macho` + `open`, `mute`, `slap` or `tip` | `macho_open_2.wav` |
 | Bongo low | `hembra` + `open`, `mute`, `slap` or `tip` | `hembra slap.wav` |
-| Campana | `campana` + `mouth` or `neck` (`bell2` for a second bell, used by *Big Bell*) | `campana_mouth.wav` |
 
 - Several files for the same stroke become **round robins** (they alternate).
 - Add `v1`, `v2` or `v3` to a name for **velocity layers** (soft, medium, hard), for example `macho_open_v3_1.wav`.
@@ -134,7 +130,7 @@ Click **USER KIT** and choose a folder of WAV, AIFF or FLAC files. Alpha PerX re
 
 ### MIDI map
 
-The same notes are used for MIDI export, MIDI output and MIDI input. Any MIDI you send to Alpha PerX plays its sounds. Exported MIDI is on channel 10, and the güira, open bongo and bell notes follow the General MIDI drum map, so they also work with most drum kits.
+The same notes are used for MIDI export, MIDI output and MIDI input. Any MIDI you send to Alpha PerX plays its sounds. Exported MIDI is on channel 10, and the güira and open bongo notes follow the General MIDI drum map, so they also work with most drum kits.
 
 | Note | Sound | Note | Sound |
 |---|---|---|---|
@@ -143,7 +139,6 @@ The same notes are used for MIDI export, MIDI output and MIDI input. Any MIDI yo
 | 62 | Macho muted | 64 | Hembra muted |
 | 63 | Macho slap | 65 | Hembra slap |
 | 66 | Macho tip | 67 | Hembra tip |
-| 56 | Campana mouth | 57 | Campana neck |
 
 **EXPORT .MID** saves the whole pattern as a standard MIDI file (960 PPQ, with the current tempo).
 
@@ -200,5 +195,5 @@ tests/                   offline test harness + VST3 host test
 
 - Built with [JUCE](https://juce.com) 8.
 - Factory güira: recorded by the author of Alpha PerX; `tools/slice_guira.py` slices the loops into one-shots.
-- Factory bongo and campana: made from the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) by Versilian Studios, released under CC0 (public domain). `tools/build_samples.py` rebuilds the kit from a VCSL checkout.
+- Factory bongo: made from the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) by Versilian Studios, released under CC0 (public domain). `tools/build_samples.py` rebuilds the kit from a VCSL checkout.
 - Fonts: Anton, Fira Sans and Anonymous Pro, all under the SIL Open Font License (see `Resources/fonts/`).

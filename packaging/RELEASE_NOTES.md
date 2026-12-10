@@ -1,6 +1,10 @@
 ## Alpha PerX
 
-Latin percussion generator for bachata: **güira**, **bongo** (macho + hembra) and **campana** from real recordings, with **Derecho**, **Majao** and **Mambo** patterns up to **32 bars**, and drag & drop MIDI.
+Latin percussion generator for bachata: **güira** and **bongo** (macho + hembra) from real recordings, with **Derecho**, **Majao** and **Mambo** patterns up to **32 bars**, and drag & drop MIDI.
+
+### New in 1.3.0
+
+- The campana (bell) lane is removed: Alpha PerX now focuses on güira and bongo (macho + hembra), with more room for each in the sequencer and sound panels.
 
 ### New in 1.2.1
 

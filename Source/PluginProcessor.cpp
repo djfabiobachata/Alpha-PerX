@@ -16,8 +16,6 @@ AlphaPerXProcessor::AlphaPerXProcessor()
     raw.guiraDecay = r (ParamIDs::guiraDecay); raw.guiraTone = r (ParamIDs::guiraTone);
     raw.bongoModel = r (ParamIDs::bongoModel); raw.bongoTune = r (ParamIDs::bongoTune);
     raw.bongoDecay = r (ParamIDs::bongoDecay); raw.bongoTone = r (ParamIDs::bongoTone);
-    raw.bellModel = r (ParamIDs::bellModel);   raw.bellTune = r (ParamIDs::bellTune);
-    raw.bellDecay = r (ParamIDs::bellDecay);   raw.bellTone = r (ParamIDs::bellTone);
     for (int l = 0; l < numLanes; ++l)
     {
         levelP[(size_t) l] = r (ParamIDs::level (l));
@@ -32,7 +30,7 @@ AlphaPerXProcessor::AlphaPerXProcessor()
     audioKit = factoryKit.get();
 
     // A pleasant first pattern
-    pattern.laneSeed = { 0x5eed0001u, 0x5eed0002u, 0x5eed0003u, 0x5eed0004u };
+    pattern.laneSeed = { 0x5eed0001u, 0x5eed0002u, 0x5eed0003u };
     generate (pattern, currentSettings(), 0xfu);
     exchange.initialise (pattern);
     midiOutBuffer.ensureSize (4096);
@@ -175,7 +173,6 @@ void AlphaPerXProcessor::stopAllVoices() noexcept
     for (auto& v : guira) v.active = false;
     for (auto& v : macho) v.active = false;
     for (auto& v : hembra) v.active = false;
-    for (auto& v : bell) v.active = false;
 }
 
 int AlphaPerXProcessor::getPatternNumber() const noexcept
@@ -193,7 +190,6 @@ void AlphaPerXProcessor::prepareToPlay (double sampleRate, int)
     for (auto& v : guira)  v.prepare ((float) sr);
     for (auto& v : macho)  v.prepare ((float) sr);
     for (auto& v : hembra) v.prepare ((float) sr);
-    for (auto& v : bell)   v.prepare ((float) sr);
     isPrepared = true;
 
     reverb.setSampleRate (sr);
@@ -230,13 +226,11 @@ void AlphaPerXProcessor::triggerVoice (int lane, int stroke, float vel, float le
         return pool[(size_t) best];
     };
 
-    const dsp::SoundParams& sp = lane == Guira ? guiraSp : lane == Campana ? bellSp : bongoSp;
-    const dsp::Character ch = lane == Guira ? dsp::guiraCharacter (sp.model)
-                            : lane == Campana ? dsp::bellCharacter (sp.model)
-                                              : dsp::bongoCharacter (sp.model);
+    const dsp::SoundParams& sp = lane == Guira ? guiraSp : bongoSp;
+    const dsp::Character ch = lane == Guira ? dsp::guiraCharacter (sp.model) : dsp::bongoCharacter (sp.model);
     vel = jlimit (0.01f, 1.0f, vel);
     const int layer = vel < 0.45f ? 0 : vel < 0.8f ? 1 : 2;
-    const auto* rrs = audioKit->find (lane, stroke, layer, ch.bellBank);
+    const auto* rrs = audioKit->find (lane, stroke, layer);
     if (rrs == nullptr || rrs->empty()) return;
     auto& counter = roundRobin[(size_t) lane][(size_t) stroke];
     const auto& sample = (*rrs)[(size_t) (counter++ % (uint32_t) rrs->size())];
@@ -246,7 +240,6 @@ void AlphaPerXProcessor::triggerVoice (int lane, int stroke, float vel, float le
         { 0, 0.58f, 0.55f, 0, 0 },          // guira short / long
         { 0, 0.62f, 0.50f, 0.60f, 0.24f },  // macho open / muted / slap / tip
         { 0, 0.66f, 0.52f, 0.62f, 0.26f },  // hembra
-        { 0, 0.55f, 0.42f, 0, 0 },          // campana mouth / neck
     };
     const float gain = strokeGain[lane][stroke] * std::pow (vel, 1.35f);
     const float pitch = std::pow (2.0f, sp.tuneSemis / 12.0f);
@@ -271,12 +264,6 @@ void AlphaPerXProcessor::triggerVoice (int lane, int stroke, float vel, float le
             pickVoice (pool).trigger (sample, gain, pitch, decay, -1.0f, tone);
             break;
         }
-        case Campana:
-        {
-            for (auto& v : bell) v.choke (stroke == BellNeck ? 0.02f : 0.06f);
-            pickVoice (bell).trigger (sample, gain, pitch, decay, -1.0f, tone);
-            break;
-        }
         default: break;
     }
     laneHit[(size_t) lane].store (vel);
@@ -294,7 +281,6 @@ void AlphaPerXProcessor::renderVoices (AudioBuffer<float>& buffer, int start, in
         for (auto& v : guira)  if (v.active) v.render (laneBuf[Guira].data(), n);
         for (auto& v : macho)  if (v.active) v.render (laneBuf[Macho].data(), n);
         for (auto& v : hembra) if (v.active) v.render (laneBuf[Hembra].data(), n);
-        for (auto& v : bell)   if (v.active) v.render (laneBuf[Campana].data(), n);
 
         float* L = buffer.getWritePointer (0);
         float* R = numCh > 1 ? buffer.getWritePointer (1) : nullptr;
@@ -379,7 +365,6 @@ void AlphaPerXProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& m
     // Sound parameters (read once per block)
     guiraSp = { roundToInt (raw.guiraModel->load()), raw.guiraTune->load(), raw.guiraDecay->load(), raw.guiraTone->load() };
     bongoSp = { roundToInt (raw.bongoModel->load()), raw.bongoTune->load(), raw.bongoDecay->load(), raw.bongoTone->load() };
-    bellSp  = { roundToInt (raw.bellModel->load()),  raw.bellTune->load(),  raw.bellDecay->load(),  raw.bellTone->load() };
 
     // Mixer gains with mute / solo
     bool anySolo = false;

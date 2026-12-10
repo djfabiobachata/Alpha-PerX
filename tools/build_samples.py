@@ -3,7 +3,7 @@
 
 usage: build_samples.py <path to VCSL checkout> <output folder>
 
-Bongo and campana are real recordings, trimmed and level-matched.
+Bongo samples are real recordings, trimmed and level-matched.
 Slap and tip bongo strokes are made from the muted recordings (attack shaping / filtering).
 The guira one-shots are sliced from real guira loops by tools/slice_guira.py.
 """
@@ -69,11 +69,6 @@ for drum, tag, muted in (('macho', 'BongoH', 'HitMuted1'), ('hembra', 'BongoL', 
         soft = trim(load(f'{B}{tag}_{muted}_v1_rr{rr}_Mid.wav'), 0.2)
         add(f'{drum}_tip_v1', fade_after(lp(soft, 2600), 0.035, 0.05) * 0.6)
 
-C = 'Idiophones/Struck Idiophones/Cowbells/'
-for model, tag in ((1, 'Cowbell1'), (2, 'Cowbell2')):
-    for v in (2, 3):
-        add(f'bell{model}_mouth_v{v}', trim(load(f'{C}{tag}_Normal_v{v}_rr1_Mid.wav'), 0.9))
-        add(f'bell{model}_neck_v{v}', trim(load(f'{C}{tag}_Muted_v{v}_rr1_Mid.wav'), 0.5))
 
 # Level matching: each instrument family is normalised as a whole, so velocity layers keep their real balance
 def family(name): return name.split('_')[0]

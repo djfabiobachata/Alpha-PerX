@@ -88,7 +88,7 @@ int main (int argc, char** argv)
         for (int l = 0; l < numLanes; ++l) { setParam (q, ParamIDs::pan (l), 0.0f); setParam (q, ParamIDs::level (l), 0.0f); }
         for (int model = 0; model < 4; ++model)
         {
-            setParam (q, ParamIDs::guiraModel, (float) model); setParam (q, ParamIDs::bongoModel, (float) model); setParam (q, ParamIDs::bellModel, (float) jmin (2, model));
+            setParam (q, ParamIDs::guiraModel, (float) model); setParam (q, ParamIDs::bongoModel, (float) model);
             for (int l = 0; l < numLanes; ++l)
                 for (int s = 1; s <= numStrokes (l); ++s)
                 {
@@ -132,7 +132,6 @@ int main (int argc, char** argv)
                                 if (s.stroke > numStrokes (l) || (s.stroke != 0 && (s.vel == 0 || s.vel > 127 || s.len == 0))) ++problems;
                             }
                         if (countHits (p, Guira) < p.bars * 4 || countHits (p, Macho) + countHits (p, Hembra) < p.bars * 4) ++problems;
-                        if ((style == Mambo) != (countHits (p, Campana) > 0)) ++problems;
                     }
         CHECK (problems == 0, "all styles x lengths x fills x densities produce valid patterns (" + String (problems) + " problems)");
 
@@ -197,7 +196,7 @@ int main (int argc, char** argv)
         setParam (p, ParamIDs::style, Mambo); setParam (p, ParamIDs::bars, 5); setParam (p, ParamIDs::density, 1.0f);
         setParam (p, ParamIDs::variation, 1.0f); setParam (p, ParamIDs::room, 1.0f); setParam (p, ParamIDs::output, 12.0f);
         for (int l = 0; l < numLanes; ++l) setParam (p, ParamIDs::level (l), 6.0f);
-        setParam (p, ParamIDs::bongoDecay, 2.0f); setParam (p, ParamIDs::bellDecay, 2.0f); setParam (p, ParamIDs::guiraDecay, 2.0f);
+        setParam (p, ParamIDs::bongoDecay, 2.0f); setParam (p, ParamIDs::guiraDecay, 2.0f);
         p.regenerateIfSettingsChanged();
         auto r = render (p, 192000, 32, 3.0);
         std::cout << "  worst case CPU " << String (r.load * 100.0, 3) << "%, peak " << r.peak << "\n";
@@ -221,7 +220,7 @@ int main (int argc, char** argv)
         int silent = 0;
         for (int model = 0; model < 4; ++model)
         {
-            setParam (q, ParamIDs::guiraModel, (float) model); setParam (q, ParamIDs::bongoModel, (float) model); setParam (q, ParamIDs::bellModel, (float) jmin (2, model));
+            setParam (q, ParamIDs::guiraModel, (float) model); setParam (q, ParamIDs::bongoModel, (float) model);
             for (int l = 0; l < numLanes; ++l)
                 for (int s = 1; s <= numStrokes (l); ++s)
                 {
@@ -306,9 +305,10 @@ int main (int argc, char** argv)
         const auto& after = q.getPattern();
         CHECK (after.bars == 8 && std::memcmp (before.steps.data(), after.steps.data(), sizeof (before.steps)) == 0, "edited pattern restored exactly");
 
+        const auto guiraMambo = q.getPattern().steps[Guira];
         setParam (q, ParamIDs::style, Derecho);
         MessageManager::getInstance()->runDispatchLoopUntil (300);
-        CHECK (countHits (q.getPattern(), Campana) == 0, "changing style regenerates (no bell in derecho)");
+        CHECK (std::memcmp (guiraMambo.data(), q.getPattern().steps[Guira].data(), sizeof (guiraMambo)) != 0, "changing style regenerates");
 
         setParam (q, ParamIDs::lock (Guira), 1.0f);
         const auto guiraBefore = q.getPattern().steps[Guira];
@@ -318,11 +318,11 @@ int main (int argc, char** argv)
 
     std::cout << "== Kits ==\n";
     {
-        int lane, stroke, layer, bank;
-        CHECK (dsp::parseSampleName ("Macho Open v2 (3).WAV", lane, stroke, layer, bank) && lane == Macho && stroke == DrumOpen && layer == 1,
+        int lane, stroke, layer;
+        CHECK (dsp::parseSampleName ("Macho Open v2 (3).WAV", lane, stroke, layer) && lane == Macho && stroke == DrumOpen && layer == 1,
                "file name parsing: 'Macho Open v2 (3).WAV'");
-        CHECK (dsp::parseSampleName ("guira-long_04.wav", lane, stroke, layer, bank) && lane == Guira && stroke == GuiraLong, "file name parsing: 'guira-long_04.wav'");
-        CHECK (! dsp::parseSampleName ("kick.wav", lane, stroke, layer, bank), "unrelated files are ignored");
+        CHECK (dsp::parseSampleName ("guira-long_04.wav", lane, stroke, layer) && lane == Guira && stroke == GuiraLong, "file name parsing: 'guira-long_04.wav'");
+        CHECK (! dsp::parseSampleName ("kick.wav", lane, stroke, layer), "unrelated files are ignored");
 
         auto dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("perx_user_kit_test");
         dir.deleteRecursively(); dir.createDirectory();
@@ -341,7 +341,7 @@ int main (int argc, char** argv)
         p.setPlayConfigDetails (0, 2, 48000, 512);
         p.prepareToPlay (48000, 512);
         int sounding = 0;
-        for (int note : { 74, 60, 61, 56 })   // user guira long, user macho open, factory hembra, factory bell
+        for (int note : { 74, 60, 61, 65 })   // user guira long, user macho open, factory hembra open + slap
         {
             AudioBuffer<float> b (2, 512); MidiBuffer m;
             m.addEvent (MidiMessage::noteOn (10, note, (uint8) 110), 0);

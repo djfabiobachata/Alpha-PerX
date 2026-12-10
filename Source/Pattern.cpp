@@ -9,7 +9,6 @@ namespace
     //           S short   s ghost short   a accented short   . rest
     //  Bongo:   lower case = macho (high drum), upper case = hembra (low drum)
     //           o open   m muted (finger)   s slap   t tip / thumb (soft)   . rest
-    //  Campana: B mouth accented   b mouth   n neck   . rest
     using Cells = std::initializer_list<const char*>;
 
     struct StyleDef
@@ -60,16 +59,6 @@ namespace
         return defs[juce::jlimit (0, numStyles - 1, style)];
     }
 
-    const StyleDef& bellDef()
-    {
-        // The bongo player switches to the bell in the mambo.
-        static const StyleDef def {
-            { "B.n.", "b.n.", "B.n.", "b.n." },
-            { { "B.nn", "B..n" }, { "b.nb", "bnn." }, { "B.nn", "B..n" }, { "b.nb", "bn.n" } },
-            { "BBBB", "b.bb", "BnBn" }, { "B.n.BBBB", "b.bbB.BB", "BnBnBBBB" } };
-        return def;
-    }
-
     struct Hit { int lane; uint8_t stroke, vel, len; };
 
     bool decodeGuira (char c, Hit& h)
@@ -102,19 +91,7 @@ namespace
         }
     }
 
-    bool decodeBell (char c, Hit& h)
-    {
-        h.lane = Campana; h.len = 1;
-        switch (c)
-        {
-            case 'B': h.stroke = BellMouth; h.vel = 118; return true;
-            case 'b': h.stroke = BellMouth; h.vel = 94;  return true;
-            case 'n': h.stroke = BellNeck;  h.vel = 84;  return true;
-            default: return false;
-        }
-    }
-
-    enum class Family { Guira, Bongo, Bell };
+    enum class Family { Guira, Bongo };
 
     // A bar as 16 characters.
     using BarText = std::array<char, stepsPerBar>;
@@ -189,13 +166,6 @@ namespace
                 else if ((c == 't' || c == 'T') && rng.nextFloat() < remove)
                     c = '.';
             }
-            else if (fam == Family::Bell)
-            {
-                if (c == '.' && offSixteenth && rng.nextFloat() < add * 0.4f)
-                    c = 'n';
-                else if (c == 'n' && rng.nextFloat() < remove * 0.5f)
-                    c = '.';
-            }
         }
     }
 
@@ -206,9 +176,7 @@ namespace
         {
             Hit h {};
             const char c = bar[(size_t) i];
-            const bool ok = fam == Family::Guira ? decodeGuira (c, h)
-                          : fam == Family::Bongo ? decodeBongo (c, h)
-                                                 : decodeBell (c, h);
+            const bool ok = fam == Family::Guira ? decodeGuira (c, h) : decodeBongo (c, h);
             if (! ok) continue;
             if ((laneMask & (1u << h.lane)) == 0) continue;
 
@@ -248,9 +216,7 @@ namespace
 
     void generateFamily (Pattern& p, const GenSettings& gs, uint32_t laneMask, Family fam, uint32_t seed)
     {
-        const StyleDef& d = fam == Family::Guira ? guiraDef (gs.style)
-                          : fam == Family::Bongo ? bongoDef (gs.style)
-                                                 : bellDef();
+        const StyleDef& d = fam == Family::Guira ? guiraDef (gs.style) : bongoDef (gs.style);
         juce::Random rng ((juce::int64) hash32 (seed * 2654435761u ^ gs.hash()));
 
         const float v = juce::jlimit (0.0f, 1.0f, gs.variation);
@@ -278,7 +244,6 @@ namespace
         { "", "Short", "Long", "", "" },
         { "", "Open", "Muted", "Slap", "Tip" },
         { "", "Open", "Muted", "Slap", "Tip" },
-        { "", "Mouth", "Neck", "", "" },
     };
 }
 
@@ -324,8 +289,6 @@ void generate (Pattern& p, const GenSettings& gsIn, uint32_t laneMask)
         generateFamily (p, gs, laneMask, Family::Guira, p.laneSeed[Guira]);
     if (laneMask & ((1u << Macho) | (1u << Hembra)))
         generateFamily (p, gs, laneMask, Family::Bongo, p.laneSeed[Macho] ^ (p.laneSeed[Hembra] << 1));
-    if ((laneMask & (1u << Campana)) && gs.style == Mambo)
-        generateFamily (p, gs, laneMask, Family::Bell, p.laneSeed[Campana]);
 
     p.settingsHash = gs.hash();
 }
@@ -339,17 +302,17 @@ int fillForIndex (int i) noexcept { static const int f[] = { 0, 2, 4, 8 }; retur
 
 juce::String laneName (int lane)
 {
-    static const char* n[] = { "Guira", "Bongo Macho", "Bongo Hembra", "Campana" };
+    static const char* n[] = { "Guira", "Bongo Macho", "Bongo Hembra" };
     return n[juce::jlimit (0, numLanes - 1, lane)];
 }
 
 juce::String laneShortName (int lane)
 {
-    static const char* n[] = { "GUIRA", "MACHO", "HEMBRA", "CAMPANA" };
+    static const char* n[] = { "GUIRA", "MACHO", "HEMBRA" };
     return n[juce::jlimit (0, numLanes - 1, lane)];
 }
 
-int numStrokes (int lane) noexcept { return lane == Macho || lane == Hembra ? 4 : 2; }
+int numStrokes (int lane) noexcept { return lane == Guira ? 2 : 4; }
 
 juce::String strokeName (int lane, int stroke)
 {
@@ -360,11 +323,10 @@ juce::String strokeName (int lane, int stroke)
 uint8_t defaultVelocity (int lane, int stroke) noexcept
 {
     if (lane == Guira) return stroke == GuiraLong ? 100 : 80;
-    if (lane == Campana) return stroke == BellMouth ? 104 : 84;
     switch (stroke) { case DrumOpen: return 100; case DrumMute: return 80; case DrumSlap: return 112; default: return 60; }
 }
 
-// MIDI map. Guira and the open bongo tones and the bell use General MIDI percussion numbers.
+// MIDI map. Guira and the open bongo tones use General MIDI percussion numbers.
 int midiNoteFor (int lane, int stroke) noexcept
 {
     switch (lane)
@@ -372,7 +334,6 @@ int midiNoteFor (int lane, int stroke) noexcept
         case Guira:   return stroke == GuiraLong ? 74 : 73;               // GM Long / Short Guiro
         case Macho:   switch (stroke) { case DrumOpen: return 60; case DrumMute: return 62; case DrumSlap: return 63; default: return 66; }
         case Hembra:  switch (stroke) { case DrumOpen: return 61; case DrumMute: return 64; case DrumSlap: return 65; default: return 67; }
-        case Campana: return stroke == BellMouth ? 56 : 57;               // GM Cowbell / neck
         default: return -1;
     }
 }

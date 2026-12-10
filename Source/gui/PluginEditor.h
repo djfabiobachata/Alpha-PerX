@@ -46,10 +46,9 @@ private:
     juce::OwnedArray<LaneHeader> laneHeaders;
 
     // Sound modules
-    LcdSelector guiraModel, bongoModel, bellModel;
+    LcdSelector guiraModel, bongoModel;
     Knob guiraTune, guiraDecay, guiraTone, guiraLevel, guiraPan;
     Knob bongoTune, bongoDecay, bongoTone, machoLevel, machoPan, hembraLevel, hembraPan;
-    Knob bellTune, bellDecay, bellTone, bellLevel, bellPan;
 
     // Footer
     MidiDragButton dragAll { "DRAG MIDI", true };

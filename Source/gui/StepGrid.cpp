@@ -42,13 +42,6 @@ namespace
                 g.fillRoundedRectangle (tick, 2.0f);
             }
         }
-        else if (lane == Campana)
-        {
-            auto sq = Rectangle<float> (d * (s.stroke == BellMouth ? 0.62f : 0.42f), d * (s.stroke == BellMouth ? 0.62f : 0.42f)).withCentre (ctr);
-            g.setColour (c.withAlpha (a));
-            if (s.stroke == BellMouth) g.fillRoundedRectangle (sq, 2.5f);
-            else g.drawRoundedRectangle (sq, 2.0f, 2.0f);
-        }
         else
         {
             g.setColour (c.withAlpha (a));
@@ -91,7 +84,7 @@ StepCells::StepCells (AlphaPerXProcessor& p) : proc (p)
 
 Rectangle<int> StepCells::rowBounds (int lane) const
 {
-    const float rowH = ((float) getHeight() - rulerH - rowGap * 3) / 4.0f;
+    const float rowH = ((float) getHeight() - rulerH - rowGap * (numLanes - 1)) / (float) numLanes;
     const int y = roundToInt (rulerH + (float) lane * (rowH + rowGap));
     return { 0, y, getWidth(), roundToInt (rowH) };
 }
@@ -371,6 +364,7 @@ LaneHeader::LaneHeader (AlphaPerXProcessor& p, int l)
 void LaneHeader::resized()
 {
     auto r = getLocalBounds().reduced (4, 4);
+    r = r.withSizeKeepingCentre (r.getWidth(), jmin (r.getHeight(), 58));
     auto top = r.removeFromTop (jmin (26, r.getHeight() / 2));
     drag.setBounds (top.removeFromRight (52).reduced (0, 1));
     led.setBounds (top.removeFromRight (16));
@@ -391,7 +385,8 @@ void LaneHeader::paint (Graphics& g)
     g.fillRoundedRectangle (r.withWidth (4.0f).reduced (0, 6.0f), 2.0f);
     g.setFont (Theme::font (Theme::FontKind::Display, 17.0f));
     g.setColour (Theme::laneColour (lane));
-    g.drawText (laneShortName (lane), Rectangle<float> (12.0f, 4.0f, r.getWidth() - 86.0f, 24.0f), Justification::centredLeft, false);
+    const float top = 4.0f + jmax (0.0f, (r.getHeight() - 8.0f - 58.0f) * 0.5f);
+    g.drawText (laneShortName (lane), Rectangle<float> (12.0f, top, r.getWidth() - 86.0f, 24.0f), Justification::centredLeft, false);
 }
 
 void LaneHeader::update()

@@ -124,8 +124,7 @@ private:
     {
         std::atomic<float> *swing, *humanize, *hostSync, *midiOut, *tempo, *room, *output,
                            *guiraModel, *guiraTune, *guiraDecay, *guiraTone,
-                           *bongoModel, *bongoTune, *bongoDecay, *bongoTone,
-                           *bellModel, *bellTune, *bellDecay, *bellTone;
+                           *bongoModel, *bongoTune, *bongoDecay, *bongoTone;
     } raw {};
     std::array<std::atomic<float>*, PerX::numLanes> levelP {}, panP {}, muteP {}, soloP {};
 
@@ -141,8 +140,7 @@ private:
     // Voices
     std::array<PerX::dsp::SampleVoice, 4> guira;
     std::array<PerX::dsp::SampleVoice, 6> macho, hembra;
-    std::array<PerX::dsp::SampleVoice, 4> bell;
-    PerX::dsp::SoundParams guiraSp, bongoSp, bellSp;
+    PerX::dsp::SoundParams guiraSp, bongoSp;
 
     static constexpr int chunk = 256;
     std::array<std::array<float, chunk>, PerX::numLanes> laneBuf {};

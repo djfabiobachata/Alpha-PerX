@@ -14,8 +14,8 @@ std::unique_ptr<Kit> loadFactoryKit()
     {
         const juce::String file (AlphaAssets::originalFilenames[i]);
         if (! file.endsWithIgnoreCase (".wav")) continue;
-        int lane, stroke, layer, bellBank;
-        if (! parseSampleName (file, lane, stroke, layer, bellBank)) continue;
+        int lane, stroke, layer;
+        if (! parseSampleName (file, lane, stroke, layer)) continue;
         int size = 0;
         const char* data = AlphaAssets::getNamedResource (AlphaAssets::namedResourceList[i], size);
         if (data == nullptr || size <= 0) continue;
@@ -24,7 +24,7 @@ std::unique_ptr<Kit> loadFactoryKit()
         Sample s;
         if (reader != nullptr && readSample (*reader, s))
         {
-            kit->bank (lane, stroke, layer, bellBank).push_back (std::move (s));
+            kit->bank (lane, stroke, layer).push_back (std::move (s));
             ++kit->numFiles;
         }
     }
@@ -45,13 +45,13 @@ std::unique_ptr<Kit> loadUserKit (const juce::File& folder, const Kit& factory, 
     {
         if (kit->numFiles >= 256) break;
         const auto f = entry.getFile();
-        int lane, stroke, layer, bellBank;
-        if (! parseSampleName (f.getFileName(), lane, stroke, layer, bellBank)) { ++skipped; continue; }
+        int lane, stroke, layer;
+        if (! parseSampleName (f.getFileName(), lane, stroke, layer)) { ++skipped; continue; }
         std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (f));
         Sample s;
         if (reader != nullptr && readSample (*reader, s))
         {
-            kit->bank (lane, stroke, layer, bellBank).push_back (std::move (s));
+            kit->bank (lane, stroke, layer).push_back (std::move (s));
             ++kit->numFiles;
         }
         else ++skipped;
@@ -66,13 +66,12 @@ std::unique_ptr<Kit> loadUserKit (const juce::File& folder, const Kit& factory, 
     int kept = 0;
     for (int l = 0; l < numLanes; ++l)
         for (int s = 1; s <= 4; ++s)
-            for (int bank = 0; bank < (l == Campana ? 2 : 1); ++bank)
-                if (kit->strokeEmpty (l, s, bank) && ! factory.strokeEmpty (l, s, bank))
-                {
-                    for (int layer = 0; layer < Kit::numLayers; ++layer)
-                        kit->bank (l, s, layer, bank) = const_cast<Kit&> (factory).bank (l, s, layer, bank);
-                    ++kept;
-                }
+            if (kit->strokeEmpty (l, s) && ! factory.strokeEmpty (l, s))
+            {
+                for (int layer = 0; layer < Kit::numLayers; ++layer)
+                    kit->bank (l, s, layer) = const_cast<Kit&> (factory).bank (l, s, layer);
+                ++kept;
+            }
     report = "Kit \"" + kit->name + "\": " + juce::String (kit->numFiles) + " files loaded"
              + (skipped > 0 ? ", " + juce::String (skipped) + " skipped" : juce::String())
              + (kept > 0 ? ", missing strokes use the factory sounds" : juce::String());
