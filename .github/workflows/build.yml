@@ -138,12 +138,12 @@ jobs:
         run: cmake --build build --config Release --target AlphaPerX_VST3 AlphaPerX_Standalone -- /m
 
       - name: pluginval
-        shell: bash
+        shell: pwsh
         run: |
-          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
-          unzip -q pluginval.zip
-          ./pluginval.exe --strictness-level 5 --validate-in-process --skip-gui-tests \
-            --validate "build/AlphaPerX_artefacts/Release/VST3/${PRODUCT}.vst3"
+          Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive -Path pluginval.zip -DestinationPath . -Force
+          ./pluginval.exe --strictness-level 5 --validate-in-process --skip-gui-tests --validate "build/AlphaPerX_artefacts/Release/VST3/Alpha PerX.vst3"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package (.zip)
         shell: pwsh
