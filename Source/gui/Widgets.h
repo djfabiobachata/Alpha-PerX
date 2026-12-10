@@ -173,6 +173,8 @@ class MidiDragButton : public juce::Component, public juce::SettableTooltipClien
 public:
     explicit MidiDragButton (const juce::String& label, bool big = false);
     std::function<juce::File()> createFile;
+    std::function<juce::Array<juce::File>()> createFiles;   // several files in one drag (stems)
+    juce::String hint = "Hold the button and drag it into your DAW to drop the MIDI clip.";
     void paint (juce::Graphics&) override;
     void mouseEnter (const juce::MouseEvent&) override { repaint(); }
     void mouseExit (const juce::MouseEvent&) override { repaint(); }

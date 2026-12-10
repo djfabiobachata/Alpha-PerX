@@ -23,7 +23,8 @@ public:
 
 private:
     void renderBackground (juce::Graphics&);
-    void exportMidi();
+    void exportMenu();
+    void exportTo (int what, const juce::File& folder);
 
     AlphaPerXProcessor& proc;
     juce::AudioProcessorValueTreeState& state;
@@ -54,8 +55,8 @@ private:
     Knob bongoTune, bongoDecay, bongoTone, machoLevel, machoPan, hembraLevel, hembraPan;
 
     // Footer
-    MidiDragButton dragAll { "DRAG MIDI", true };
-    LedButton exportButton { "EXPORT .MID" };
+    MidiDragButton dragAll { "DRAG MIDI", true }, dragStems { "DRAG STEMS", true };
+    LedButton exportButton { "EXPORT" };
     LedButton kitButton { "USER KIT" }, factoryButton { "FACTORY" };
     void chooseKit();
     InfoScreen info;

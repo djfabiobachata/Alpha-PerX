@@ -66,5 +66,5 @@ private:
     HitLed led;
     LedToggle mute, solo, lock;
     LedButton dice { "NEW" };
-    MidiDragButton drag { "MIDI" };
+    MidiDragButton drag { "MIDI" }, wav { "WAV" };
 };

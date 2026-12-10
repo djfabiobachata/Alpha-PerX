@@ -439,22 +439,22 @@ void MidiDragButton::mouseDown (const MouseEvent&) { pressed = true; dragging = 
 
 void MidiDragButton::mouseDrag (const MouseEvent& e)
 {
-    if (dragging || e.getDistanceFromDragStart() < 6 || ! createFile) return;
+    if (dragging || e.getDistanceFromDragStart() < 6 || ! (createFile || createFiles)) return;
     dragging = true;
-    const auto f = createFile();
-    if (f.existsAsFile())
-    {
-        if (onStatus) onStatus ("Dropping " + f.getFileName());
-        SafePointer<MidiDragButton> safe (this);
-        DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, this,
-            [safe] { if (safe != nullptr) { safe->dragging = false; safe->pressed = false; safe->repaint(); } });
-    }
+    StringArray paths;
+    if (createFiles) { for (auto& f : createFiles()) if (f.existsAsFile()) paths.add (f.getFullPathName()); }
+    else if (auto f = createFile(); f.existsAsFile()) paths.add (f.getFullPathName());
+    if (paths.isEmpty()) { dragging = false; pressed = false; repaint(); return; }
+    if (onStatus) onStatus (paths.size() == 1 ? "Dropping " + File (paths[0]).getFileName() : "Dropping " + String (paths.size()) + " files");
+    SafePointer<MidiDragButton> safe (this);
+    DragAndDropContainer::performExternalDragDropOfFiles (paths, false, this,
+        [safe] { if (safe != nullptr) { safe->dragging = false; safe->pressed = false; safe->repaint(); } });
 }
 
 void MidiDragButton::mouseUp (const MouseEvent&)
 {
     if (! dragging && onStatus)
-        onStatus ("Hold the button and drag it into your DAW to drop the MIDI clip.");
+        onStatus (hint);
     pressed = false;
     if (! dragging) repaint();
 }

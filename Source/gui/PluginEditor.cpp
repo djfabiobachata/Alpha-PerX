@@ -63,7 +63,7 @@ MainPanel::MainPanel (AlphaPerXProcessor& p)
              &guiraModel, &bongoModel,
              &guiraTune, &guiraDecay, &guiraTone, &guiraLevel, &guiraPan,
              &bongoTune, &bongoDecay, &bongoTone, &machoLevel, &machoPan, &hembraLevel, &hembraPan,
-             &dragAll, &exportButton, &kitButton, &factoryButton, &info })
+             &dragAll, &dragStems, &exportButton, &kitButton, &factoryButton, &info })
         addAndMakeVisible (c);
 
     for (int l = 0; l < numLanes; ++l)
@@ -113,22 +113,23 @@ MainPanel::MainPanel (AlphaPerXProcessor& p)
     guiraModel.setTooltip ("Guira sound model (click the arrows or the name)");
     bongoModel.setTooltip ("Bongo sound model, shared by macho and hembra");
 
-    dragAll.createFile = [this]
-    {
-        ExportOptions o;
-        o.laneMask = 0xf;
-        o.bpm = proc.currentBpm.load();
-        o.swing = state.getRawParameterValue (ParamIDs::swing)->load();
-        o.humanize = state.getRawParameterValue (ParamIDs::humanize)->load();
-        o.style = roundToInt (state.getRawParameterValue (ParamIDs::style)->load());
-        return writeTempMidiFile (proc.getPattern(), o);
-    };
+    dragAll.createFile = [this] { return proc.writeMidi (allLanes, dragFolder()); };
     dragAll.onStatus = [this] (const String& s) { setStatus (s); };
     dragAll.setTooltip ("Drag the whole pattern (all lanes) into your DAW as one MIDI clip");
 
+    dragStems.createFiles = [this]
+    {
+        Array<File> files;
+        for (int l = 0; l < numLanes; ++l) files.add (proc.writeStem (1u << l, dragFolder()));
+        return files;
+    };
+    dragStems.hint = "Hold DRAG STEMS and drag it into your DAW: one WAV per instrument.";
+    dragStems.onStatus = [this] (const String& s) { setStatus (s); };
+    dragStems.setTooltip ("Drag the WAV stems (guira, macho, hembra: three files) into your DAW. They loop seamlessly.");
+
     exportButton.ledStyle = false;
-    exportButton.setTooltip ("Save the pattern as a .mid file");
-    exportButton.onClick = [this] { exportMidi(); };
+    exportButton.setTooltip ("Save MIDI files and WAV stems to a folder");
+    exportButton.onClick = [this] { exportMenu(); };
 
     kitButton.ledStyle = false;
     kitButton.setTooltip ("Load your own sounds: choose a folder of WAV files named like guira_long_1.wav, macho_open.wav, hembra_slap.wav (see the README)");
@@ -176,31 +177,40 @@ void MainPanel::setStatus (const String& s)
     statusTicks = 30 * 6;
 }
 
-void MainPanel::exportMidi()
+void MainPanel::exportMenu()
 {
-    ExportOptions o;
-    o.laneMask = 0xf;
-    o.bpm = proc.currentBpm.load();
-    o.swing = state.getRawParameterValue (ParamIDs::swing)->load();
-    o.humanize = state.getRawParameterValue (ParamIDs::humanize)->load();
-    o.style = roundToInt (state.getRawParameterValue (ParamIDs::style)->load());
-
-    const auto name = suggestedFileName (proc.getPattern(), o);
-    chooser = std::make_unique<FileChooser> ("Export MIDI", File::getSpecialLocation (File::userDocumentsDirectory).getChildFile (name), "*.mid");
+    PopupMenu m;
+    m.addSectionHeader ("Export to a folder");
+    m.addItem (1, "MIDI: all instruments in one file");
+    m.addItem (2, "MIDI: one file per instrument");
+    m.addItem (3, "WAV stems: one file per instrument");
+    m.addItem (4, "WAV: full mix");
+    m.addSeparator();
+    m.addItem (5, "Everything (MIDI + WAV)");
     SafePointer<MainPanel> safe (this);
-    const auto patternCopy = std::make_shared<Pattern> (proc.getPattern());
-    chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting,
-        [safe, o, patternCopy] (const FileChooser& fc)
-        {
-            auto f = fc.getResult();
-            if (f == File() || safe == nullptr) return;
-            if (! f.hasFileExtension ("mid")) f = f.withFileExtension ("mid");
-            f.deleteFile();
-            auto mf = buildMidiFile (*patternCopy, o);
-            bool ok = false;
-            if (auto os = f.createOutputStream()) ok = mf.writeTo (*os, 1);
-            safe->setStatus (ok ? "Saved " + f.getFileName() : "Could not write " + f.getFullPathName());
-        });
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (&exportButton), [safe] (int what)
+    {
+        if (safe == nullptr || what <= 0) return;
+        safe->chooser = std::make_unique<FileChooser> ("Choose the export folder", File::getSpecialLocation (File::userDocumentsDirectory));
+        safe->chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories,
+            [safe, what] (const FileChooser& fc)
+            {
+                const auto dir = fc.getResult();
+                if (safe != nullptr && dir != File()) safe->exportTo (what, dir);
+            });
+    });
+}
+
+void MainPanel::exportTo (int what, const File& folder)
+{
+    folder.createDirectory();
+    int written = 0;
+    auto count = [&written] (const File& f) { if (f.existsAsFile()) ++written; };
+    if (what == 1 || what == 5) count (proc.writeMidi (allLanes, folder));
+    if (what == 2 || what == 5) for (int l = 0; l < numLanes; ++l) count (proc.writeMidi (1u << l, folder));
+    if (what == 3 || what == 5) for (int l = 0; l < numLanes; ++l) count (proc.writeStem (1u << l, folder));
+    if (what == 4 || what == 5) count (proc.writeStem (allLanes, folder));
+    setStatus (String (written) + " files saved to " + folder.getFileName());
 }
 
 void MainPanel::chooseKit()
@@ -276,9 +286,10 @@ void MainPanel::resized()
     knobRow ({ &bongoTune, &bongoDecay, &bongoTone, &machoLevel, &machoPan, &hembraLevel, &hembraPan }, 474, 682, knobY);
 
     // Footer
-    dragAll.setBounds (24, 711, 212, 40);
-    exportButton.setBounds (244, 711, 124, 40);
-    info.setBounds (378, 707, 466, 48);
+    dragAll.setBounds (24, 711, 168, 40);
+    dragStems.setBounds (198, 711, 168, 40);
+    exportButton.setBounds (372, 711, 84, 40);
+    info.setBounds (464, 707, 380, 48);
     kitButton.setBounds (852, 711, 88, 40);
     factoryButton.setBounds (944, 711, 86, 40);
 }
@@ -457,7 +468,7 @@ void MainPanel::timerTick()
     if (statusTicks > 0) --statusTicks;
     const bool userKit = proc.isUserKit();
     if (kitButton.getToggleState() != userKit) kitButton.setToggleState (userKit, dontSendNotification);
-    info.setLines ({ statusTicks > 0 ? status : "KIT: " + proc.getKitName().toUpperCase() + "   Click steps to edit, drag MIDI to the DAW.", transport });
+    info.setLines ({ statusTicks > 0 ? status : "KIT: " + proc.getKitName().toUpperCase() + "   Drag MIDI or WAV into your DAW.", transport });
 }
 
 //==============================================================================

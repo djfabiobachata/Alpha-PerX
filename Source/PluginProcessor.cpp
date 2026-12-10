@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "gui/PluginEditor.h"
+#include "MidiExport.h"
 
 using namespace juce;
 using namespace PerX;
@@ -170,9 +171,7 @@ bool AlphaPerXProcessor::isUserKit() const
 
 void AlphaPerXProcessor::stopAllVoices() noexcept
 {
-    for (auto& v : guira) v.active = false;
-    for (auto& v : macho) v.active = false;
-    for (auto& v : hembra) v.active = false;
+    engine.stopAll();
 }
 
 int AlphaPerXProcessor::getPatternNumber() const noexcept
@@ -187,9 +186,7 @@ void AlphaPerXProcessor::prepareToPlay (double sampleRate, int)
 {
     sr = sampleRate;
     currentSampleRate.store (sampleRate);
-    for (auto& v : guira)  v.prepare ((float) sr);
-    for (auto& v : macho)  v.prepare ((float) sr);
-    for (auto& v : hembra) v.prepare ((float) sr);
+    engine.prepare ((float) sr);
     isPrepared = true;
 
     reverb.setSampleRate (sr);
@@ -213,60 +210,8 @@ void AlphaPerXProcessor::addEvent (const Event& e) noexcept
 
 void AlphaPerXProcessor::triggerVoice (int lane, int stroke, float vel, float lengthSec) noexcept
 {
-    if (audioKit == nullptr || lane < 0 || lane >= numLanes || stroke < 1 || stroke > 4) return;
-
-    auto pickVoice = [] (auto& pool) -> dsp::SampleVoice&
-    {
-        int best = 0, oldest = -1;
-        for (int i = 0; i < (int) pool.size(); ++i)
-        {
-            if (! pool[(size_t) i].active) return pool[(size_t) i];
-            if (pool[(size_t) i].age > oldest) { oldest = pool[(size_t) i].age; best = i; }
-        }
-        return pool[(size_t) best];
-    };
-
-    const dsp::SoundParams& sp = lane == Guira ? guiraSp : bongoSp;
-    const dsp::Character ch = lane == Guira ? dsp::guiraCharacter (sp.model) : dsp::bongoCharacter (sp.model);
-    vel = jlimit (0.01f, 1.0f, vel);
-    const int layer = vel < 0.45f ? 0 : vel < 0.8f ? 1 : 2;
-    const auto* rrs = audioKit->find (lane, stroke, layer);
-    if (rrs == nullptr || rrs->empty()) return;
-    auto& counter = roundRobin[(size_t) lane][(size_t) stroke];
-    const auto& sample = (*rrs)[(size_t) (counter++ % (uint32_t) rrs->size())];
-
-    // Relative stroke levels (samples are peak-normalised; velocity sets the dynamics)
-    static const float strokeGain[numLanes][5] = {
-        { 0, 0.58f, 0.55f, 0, 0 },          // guira short / long
-        { 0, 0.62f, 0.50f, 0.60f, 0.24f },  // macho open / muted / slap / tip
-        { 0, 0.66f, 0.52f, 0.62f, 0.26f },  // hembra
-    };
-    const float gain = strokeGain[lane][stroke] * std::pow (vel, 1.35f);
-    const float pitch = std::pow (2.0f, sp.tuneSemis / 12.0f);
-    const float decay = jlimit (0.05f, 1.0f, sp.decay * ch.decay);
-    const float tone = jlimit (-1.0f, 1.0f, sp.tone + ch.tone);
-
-    switch (lane)
-    {
-        case Guira:
-        {
-            for (auto& v : guira) v.choke (0.006f);            // a new stroke stops the previous scrape
-            const float gate = stroke == GuiraLong ? jmax (0.06f, lengthSec * (0.55f + 0.45f * sp.decay)) : -1.0f;
-            pickVoice (guira).trigger (sample, gain, pitch, stroke == GuiraShort ? decay : 1.0f, gate, tone);
-            break;
-        }
-        case Macho:
-        case Hembra:
-        {
-            auto& pool = lane == Macho ? macho : hembra;
-            const float chokeTime = stroke == DrumOpen || stroke == DrumSlap ? 0.03f : 0.08f;  // the hand damps the skin
-            for (auto& v : pool) v.choke (chokeTime);
-            pickVoice (pool).trigger (sample, gain, pitch, decay, -1.0f, tone);
-            break;
-        }
-        default: break;
-    }
-    laneHit[(size_t) lane].store (vel);
+    engine.trigger (lane, stroke, vel, lengthSec);
+    if (lane >= 0 && lane < numLanes) laneHit[(size_t) lane].store (vel);
 }
 
 void AlphaPerXProcessor::renderVoices (AudioBuffer<float>& buffer, int start, int end) noexcept
@@ -278,9 +223,7 @@ void AlphaPerXProcessor::renderVoices (AudioBuffer<float>& buffer, int start, in
         const int n = jmin (chunk, end - start);
         for (auto& b : laneBuf) std::fill (b.begin(), b.begin() + n, 0.0f);
 
-        for (auto& v : guira)  if (v.active) v.render (laneBuf[Guira].data(), n);
-        for (auto& v : macho)  if (v.active) v.render (laneBuf[Macho].data(), n);
-        for (auto& v : hembra) if (v.active) v.render (laneBuf[Hembra].data(), n);
+        for (int l = 0; l < numLanes; ++l) engine.renderLane (l, laneBuf[(size_t) l].data(), n);
 
         float* L = buffer.getWritePointer (0);
         float* R = numCh > 1 ? buffer.getWritePointer (1) : nullptr;
@@ -358,13 +301,14 @@ void AlphaPerXProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& m
         audioKit = k;
     }
     audioKitInUse.store (audioKit);
+    engine.kit = audioKit;
     numEvents = 0;
     midiOutBuffer.clear();
     const bool sendMidi = raw.midiOut->load() > 0.5f;
 
     // Sound parameters (read once per block)
-    guiraSp = { roundToInt (raw.guiraModel->load()), raw.guiraTune->load(), raw.guiraDecay->load(), raw.guiraTone->load() };
-    bongoSp = { roundToInt (raw.bongoModel->load()), raw.bongoTune->load(), raw.bongoDecay->load(), raw.bongoTone->load() };
+    engine.guiraSp = { roundToInt (raw.guiraModel->load()), raw.guiraTune->load(), raw.guiraDecay->load(), raw.guiraTone->load() };
+    engine.bongoSp = { roundToInt (raw.bongoModel->load()), raw.bongoTune->load(), raw.bongoDecay->load(), raw.bongoTone->load() };
 
     // Mixer gains with mute / solo
     bool anySolo = false;
@@ -594,6 +538,98 @@ void AlphaPerXProcessor::setStateInformation (const void* data, int sizeInBytes)
     // Never overwrite a restored pattern: adopt the restored settings as "already generated".
     if (restored) pattern.settingsHash = currentSettings().hash();
     publish();
+}
+
+//==============================================================================
+AudioBuffer<float> AlphaPerXProcessor::renderLoop (uint32_t laneMask, double fs, double bpm) const
+{
+    const auto& p = pattern;
+    bpm = jlimit (20.0, 400.0, bpm);
+    const double spq = fs * 60.0 / bpm;                      // samples per quarter note
+    const int loopLen = jmax (1, roundToInt (p.bars * 4.0 * spq));
+    AudioBuffer<float> out (2, loopLen);
+    out.clear();
+
+    auto eng = std::make_unique<VoiceEngine>();
+    eng->kit = requestedKit.load();
+    auto get = [this] (const String& id) { return apvts.getRawParameterValue (id)->load(); };
+    eng->guiraSp = { roundToInt (get (ParamIDs::guiraModel)), get (ParamIDs::guiraTune), get (ParamIDs::guiraDecay), get (ParamIDs::guiraTone) };
+    eng->bongoSp = { roundToInt (get (ParamIDs::bongoModel)), get (ParamIDs::bongoTune), get (ParamIDs::bongoDecay), get (ParamIDs::bongoTone) };
+    const float swing = get (ParamIDs::swing), human = get (ParamIDs::humanize);
+    const float master = 0.45f * Decibels::decibelsToGain (get (ParamIDs::output));
+
+    // Two passes of the loop; the second one already contains the tails of the first,
+    // so the file loops seamlessly in the DAW.
+    std::vector<float> mono ((size_t) loopLen * 2);
+    struct Ev { int pos; int stroke; float vel; float len; };
+    std::vector<Ev> evs;
+    for (int l = 0; l < numLanes; ++l)
+    {
+        if ((laneMask & (1u << l)) == 0) continue;
+        evs.clear();
+        for (int k = 0; k < 2; ++k)
+            for (int s = 0; s < p.numSteps(); ++s)
+            {
+                const auto& st = p.steps[(size_t) l][(size_t) s];
+                if (st.stroke == 0) continue;
+                const double t = k * p.bars * 4.0 + s * 0.25 + stepTimeOffsetPpq (s, l, (uint32_t) k, swing, human, bpm);
+                const float vel = (float) humanizedVelocity (st.vel, s, l, (uint32_t) k, human) / 127.0f;
+                evs.push_back ({ roundToInt (t * spq), st.stroke, vel, (float) (jmax (1, (int) st.len) * 0.25 * 0.92 * 60.0 / bpm) });
+            }
+        std::stable_sort (evs.begin(), evs.end(), [] (const Ev& a, const Ev& b) { return a.pos < b.pos; });
+
+        eng->prepare ((float) fs);
+        eng->roundRobin = {};
+        std::fill (mono.begin(), mono.end(), 0.0f);
+        int pos = 0;
+        auto renderTo = [&] (int end)
+        {
+            end = jmin (end, (int) mono.size());
+            while (pos < end) { const int n = jmin (256, end - pos); eng->renderLane (l, mono.data() + pos, n); pos += n; }
+        };
+        for (const auto& e : evs) { renderTo (e.pos); eng->trigger (l, e.stroke, e.vel, e.len); }
+        renderTo ((int) mono.size());
+
+        const float lv = get (ParamIDs::level (l));
+        const float g = lv > -59.9f ? Decibels::decibelsToGain (lv) * master : 0.0f;
+        const float a = (get (ParamIDs::pan (l)) + 1.0f) * MathConstants<float>::pi * 0.25f;
+        out.addFrom (0, 0, mono.data() + loopLen, loopLen, g * std::cos (a) * 1.4142f);
+        out.addFrom (1, 0, mono.data() + loopLen, loopLen, g * std::sin (a) * 1.4142f);
+    }
+
+    // Never clip a stem: if hot settings push it over 0 dBFS, bring it down
+    const float pk = out.getMagnitude (0, loopLen);
+    if (pk > 0.98f) out.applyGain (0.98f / pk);
+    return out;
+}
+
+static ExportOptions exportOptionsFor (const AudioProcessorValueTreeState& s, uint32_t mask, double bpm)
+{
+    ExportOptions o;
+    o.laneMask = mask;
+    o.bpm = bpm;
+    o.swing = s.getRawParameterValue (ParamIDs::swing)->load();
+    o.humanize = s.getRawParameterValue (ParamIDs::humanize)->load();
+    o.style = roundToInt (s.getRawParameterValue (ParamIDs::style)->load());
+    return o;
+}
+
+File AlphaPerXProcessor::writeStem (uint32_t laneMask, const File& folder) const
+{
+    const double bpm = currentBpm.load(), fs = currentSampleRate.load();
+    const auto f = folder.getChildFile (suggestedFileName (pattern, exportOptionsFor (apvts, laneMask, bpm), ".wav"));
+    return writeWavFile (renderLoop (laneMask, fs, bpm), fs, f) ? f : File();
+}
+
+File AlphaPerXProcessor::writeMidi (uint32_t laneMask, const File& folder) const
+{
+    const auto o = exportOptionsFor (apvts, laneMask, currentBpm.load());
+    const auto f = folder.getChildFile (suggestedFileName (pattern, o));
+    f.deleteFile();
+    auto mf = buildMidiFile (pattern, o);
+    if (auto os = f.createOutputStream())
+        if (mf.writeTo (*os, 1)) return f;
+    return {};
 }
 
 //==============================================================================

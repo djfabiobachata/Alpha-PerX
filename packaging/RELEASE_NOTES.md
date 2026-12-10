@@ -2,6 +2,12 @@
 
 Latin percussion generator for bachata: **güira** and **bongo** (macho + hembra) from real recordings, with **Derecho**, **Majao** and **Mambo** patterns up to **32 bars**, and drag & drop MIDI.
 
+### New in 1.5.0
+
+- **WAV stems**: drag **DRAG STEMS** (one WAV per instrument) or a lane's **WAV** chip into your DAW. Stems are 24-bit, loop seamlessly, and add up exactly to the mix (no room, no limiter), so each instrument can be mixed on its own track.
+- **MIDI per instrument**: every lane has its own **MIDI** chip, and the files are named after the instrument.
+- **EXPORT** saves MIDI (all in one or one per instrument), WAV stems, the WAV mix, or everything to a folder.
+
 ### New in 1.4.0
 
 - **Wide view**: a full-width sequencer showing 4 or 8 bars at once, with the Generator controls moved below it and the sound panels hidden. The view is saved with the project.

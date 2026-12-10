@@ -6,17 +6,6 @@ using namespace PerX;
 
 namespace
 {
-    PerX::ExportOptions exportOptions (AlphaPerXProcessor& p, uint32_t mask)
-    {
-        PerX::ExportOptions o;
-        o.laneMask = mask;
-        o.bpm = p.currentBpm.load();
-        o.swing = p.apvts.getRawParameterValue (ParamIDs::swing)->load();
-        o.humanize = p.apvts.getRawParameterValue (ParamIDs::humanize)->load();
-        o.style = roundToInt (p.apvts.getRawParameterValue (ParamIDs::style)->load());
-        return o;
-    }
-
     void drawStroke (Graphics& g, int lane, const Step& s, Rectangle<float> cell, float cellW)
     {
         const Colour c = Theme::laneColour (lane);
@@ -396,11 +385,16 @@ LaneHeader::LaneHeader (AlphaPerXProcessor& p, int l)
         if (onStatus) onStatus ("New " + laneName (lane) + " variation.");
     };
 
-    drag.createFile = [this] { return PerX::writeTempMidiFile (proc.getPattern(), exportOptions (proc, 1u << lane)); };
+    drag.createFile = [this] { return proc.writeMidi (1u << lane, PerX::dragFolder()); };
     drag.setTooltip ("Drag the " + laneName (l) + " part into your DAW as a MIDI clip");
     drag.onStatus = [this] (const String& s) { if (onStatus) onStatus (s); };
+    wav.createFile = [this] { return proc.writeStem (1u << lane, PerX::dragFolder()); };
+    wav.setTooltip ("Drag the " + laneName (l) + " part into your DAW as audio (WAV stem that loops seamlessly)");
+    wav.hint = "Hold WAV and drag it into your DAW to drop the audio stem.";
+    wav.onStatus = drag.onStatus;
     addAndMakeVisible (led);
     addAndMakeVisible (drag);
+    addAndMakeVisible (wav);
 }
 
 void LaneHeader::resized()
@@ -408,7 +402,9 @@ void LaneHeader::resized()
     auto r = getLocalBounds().reduced (4, 4);
     r = r.withSizeKeepingCentre (r.getWidth(), jmin (r.getHeight(), 58));
     auto top = r.removeFromTop (jmin (26, r.getHeight() / 2));
-    drag.setBounds (top.removeFromRight (52).reduced (0, 1));
+    wav.setBounds (top.removeFromRight (40).reduced (0, 1));
+    top.removeFromRight (3);
+    drag.setBounds (top.removeFromRight (44).reduced (0, 1));
     led.setBounds (top.removeFromRight (16));
     r.removeFromTop (4);
     auto row = r.removeFromTop (jmin (24, r.getHeight()));
@@ -428,7 +424,8 @@ void LaneHeader::paint (Graphics& g)
     g.setFont (Theme::font (Theme::FontKind::Display, 17.0f));
     g.setColour (Theme::laneColour (lane));
     const float top = 4.0f + jmax (0.0f, (r.getHeight() - 8.0f - 58.0f) * 0.5f);
-    g.drawText (laneShortName (lane), Rectangle<float> (12.0f, top, r.getWidth() - 86.0f, 24.0f), Justification::centredLeft, false);
+    g.setFont (Theme::font (Theme::FontKind::Display, 15.0f));
+    g.drawText (laneShortName (lane), Rectangle<float> (12.0f, top, r.getWidth() - 120.0f, 24.0f), Justification::centredLeft, false);
 }
 
 void LaneHeader::update()

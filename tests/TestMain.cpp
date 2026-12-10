@@ -288,6 +288,56 @@ int main (int argc, char** argv)
         CHECK (f.existsAsFile() && back.readFrom (in) && back.getTimeFormat() == 960, "temporary MIDI file for drag & drop is valid: " + f.getFileName());
     }
 
+    std::cout << "== Stems ==\n";
+    {
+        AlphaPerXProcessor p;
+        setParam (p, ParamIDs::bars, 2);   // 4 bars
+        p.regenerateIfSettingsChanged();
+        const double fs = 48000, bpm = 128;
+        const int expected = roundToInt (4 * 4 * fs * 60.0 / bpm);
+        AudioBuffer<float> sum (2, expected); sum.clear();
+        bool allSound = true;
+        auto t0 = Clock::now();
+        for (int l = 0; l < numLanes; ++l)
+        {
+            auto b = p.renderLoop (1u << l, fs, bpm);
+            allSound &= b.getNumSamples() == expected && b.getRMSLevel (0, 0, expected) > 0.002f;
+            for (int c = 0; c < 2; ++c) sum.addFrom (c, 0, b, c, 0, expected);
+        }
+        const double ms = std::chrono::duration<double, std::milli> (Clock::now() - t0).count();
+        auto mix = p.renderLoop (allLanes, fs, bpm);
+        float maxDiff = 0;
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < expected; ++i) maxDiff = jmax (maxDiff, std::abs (mix.getSample (c, i) - sum.getSample (c, i)));
+        std::cout << "  3 stems of 4 bars rendered in " << ms << " ms, stems vs mix max diff " << maxDiff << "\n";
+        CHECK (allSound, "every stem has audio and exactly the loop length (" + String (expected) + " samples)");
+        CHECK (maxDiff < 1.0e-4f, "the stems add up to the mix");
+        CHECK (mix.getMagnitude (0, expected) <= 0.981f, "stems never clip");
+        // Seamless loop: the end of the file continues into its start without a jump
+        const float edge = std::abs (mix.getSample (0, expected - 1) - mix.getSample (0, 0));
+        CHECK (edge < 0.25f, "loop point has no discontinuity");
+
+        auto dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("perx_stems_test");
+        dir.deleteRecursively(); dir.createDirectory();
+        int ok = 0;
+        for (int l = 0; l < numLanes; ++l)
+        {
+            auto f = p.writeStem (1u << l, dir);
+            AudioFormatManager fm; fm.registerBasicFormats();
+            std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f));
+            ok += r != nullptr && r->numChannels == 2 && r->bitsPerSample == 24;
+            auto m = p.writeMidi (1u << l, dir);
+            FileInputStream in (m); MidiFile mf;
+            ok += mf.readFrom (in) ? 1 : 0;
+        }
+        CHECK (ok == 2 * numLanes, "per-instrument WAV (24-bit stereo) and MIDI files are written");
+        auto t1 = Clock::now();
+        setParam (p, ParamIDs::bars, 5);   // 32 bars
+        p.regenerateIfSettingsChanged();
+        p.writeStem (1u << Guira, dir);
+        std::cout << "  32-bar stem written in " << std::chrono::duration<double, std::milli> (Clock::now() - t1).count() << " ms\n";
+        dir.deleteRecursively();
+    }
+
     std::cout << "== State ==\n";
     {
         AlphaPerXProcessor p;

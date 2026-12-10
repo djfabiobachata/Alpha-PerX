@@ -7,7 +7,10 @@ juce::MidiFile buildMidiFile (const Pattern& p, const ExportOptions& o)
     constexpr int ppq = 960;
     juce::MidiMessageSequence seq;
 
-    auto name = juce::MidiMessage::textMetaEvent (3, "Alpha PerX " + styleNames()[juce::jlimit (0, 2, o.style)]);
+    juce::String trackName = "Alpha PerX " + styleNames()[juce::jlimit (0, 2, o.style)];
+    for (int l = 0; l < numLanes; ++l)
+        if (o.laneMask == (1u << l)) trackName = laneName (l) + " - " + trackName;
+    auto name = juce::MidiMessage::textMetaEvent (3, trackName);
     seq.addEvent (name, 0.0);
     seq.addEvent (juce::MidiMessage::tempoMetaEvent (juce::roundToInt (60000000.0 / juce::jmax (20.0, o.bpm))), 0.0);
     seq.addEvent (juce::MidiMessage::timeSignatureMetaEvent (4, 4), 0.0);
@@ -39,23 +42,40 @@ juce::MidiFile buildMidiFile (const Pattern& p, const ExportOptions& o)
     return f;
 }
 
-juce::String suggestedFileName (const Pattern& p, const ExportOptions& o)
+juce::String suggestedFileName (const Pattern& p, const ExportOptions& o, const juce::String& extension)
 {
     juce::String lanes;
-    if (o.laneMask == 0xfu) lanes = "All";
+    if ((o.laneMask & allLanes) == allLanes) lanes = "All";
     else
         for (int l = 0; l < numLanes; ++l)
             if (o.laneMask & (1u << l))
                 lanes << (lanes.isEmpty() ? "" : "-") << laneName (l).removeCharacters (" ");
     return "Alpha PerX " + styleNames()[juce::jlimit (0, 2, o.style)] + " " + juce::String (p.bars)
-           + (p.bars == 1 ? " bar " : " bars ") + lanes + " " + juce::String (juce::roundToInt (o.bpm)) + "bpm.mid";
+           + (p.bars == 1 ? " bar " : " bars ") + lanes + " " + juce::String (juce::roundToInt (o.bpm)) + "bpm" + extension;
+}
+
+juce::File dragFolder()
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Alpha PerX");
+    dir.createDirectory();
+    return dir;
+}
+
+bool writeWavFile (const juce::AudioBuffer<float>& b, double sampleRate, const juce::File& file)
+{
+    file.deleteFile();
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::OutputStream> os (file.createOutputStream().release());
+    if (os == nullptr) return false;
+    std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), sampleRate, (unsigned int) b.getNumChannels(), 24, {}, 0));
+    if (w == nullptr) return false;
+    os.release();   // the writer owns the stream now
+    return w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
 }
 
 juce::File writeTempMidiFile (const Pattern& p, const ExportOptions& o)
 {
-    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Alpha PerX");
-    dir.createDirectory();
-    auto file = dir.getChildFile (suggestedFileName (p, o));
+    auto file = dragFolder().getChildFile (suggestedFileName (p, o));
     file.deleteFile();
     auto mf = buildMidiFile (p, o);
     if (auto os = file.createOutputStream())

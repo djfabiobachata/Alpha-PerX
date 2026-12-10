@@ -36,7 +36,7 @@ On Windows, if SmartScreen appears, click *More info → Run anyway*.
 2. Choose the **Style** (Derecho, Majao or Mambo), the **Length** (1 to 32 bars) and how often a **Fill** is played.
 3. Press **GENERATE** until you like the groove, or click the steps to edit it.
 4. Press play in your DAW. With **HOST SYNC** on, Alpha PerX follows the song position and tempo.
-5. To get MIDI, drag the **DRAG MIDI** button (all lanes) or a lane's **MIDI** chip (one instrument) into the Playlist, the Piano roll or a track of your DAW.
+5. To get MIDI, drag the **DRAG MIDI** button (all lanes) or a lane's **MIDI** chip (one instrument) into the Playlist, the Piano roll or a track of your DAW. For audio, drag **DRAG STEMS** (one WAV per instrument) or a lane's **WAV** chip.
 
 **PLAY** runs the pattern on the internal clock. Use it in the standalone app, or to audition a pattern while the DAW is stopped. The **BPM** display sets the internal tempo. Inside a DAW, the display shows the host tempo in violet.
 
@@ -46,6 +46,7 @@ On Windows, if SmartScreen appears, click *More info → Run anyway*.
 
 - Add Alpha PerX from *Channel rack → +* (it is an instrument, listed under *Generators* once scanned).
 - Drag **DRAG MIDI** into the **Playlist** to create a pattern clip, or into the **Piano roll** of any channel.
+- To mix each instrument on its own mixer track, drag the lane **WAV** chips (or **DRAG STEMS**) into the Playlist: you get one audio clip per instrument (güira, macho, hembra) that you can route to separate mixer tracks.
 - To drive another plugin from Alpha PerX in real time, turn on **MIDI OUT** and set a MIDI output port in Alpha PerX's wrapper settings (gear icon → *MIDI* → *Output port*). Then set the same port as the input of the target channel.
 
 ## The three bachata sections
@@ -87,7 +88,7 @@ The grid shows two bars at a time. Click a bar in the **BARS** strip above the g
 - **Shift + click**: accent on / off.
 - **Click and drag** along a lane: paint the same stroke on several steps.
 
-Each lane has **M** (mute), **S** (solo), **LOCK** (keep this lane when you generate or change settings), **NEW** (new variation for this lane only), and a **MIDI** chip to drag that lane alone into the DAW.
+Each lane has **M** (mute), **S** (solo), **LOCK** (keep this lane when you generate or change settings), **NEW** (new variation for this lane only), a **MIDI** chip and a **WAV** chip to drag that lane alone into the DAW as MIDI or as audio.
 
 Changing a generator setting regenerates the unlocked lanes, which replaces your manual edits on those lanes. Lock a lane to protect its edits.
 
@@ -144,7 +145,19 @@ The same notes are used for MIDI export, MIDI output and MIDI input. Any MIDI yo
 | 63 | Macho slap | 65 | Hembra slap |
 | 66 | Macho tip | 67 | Hembra tip |
 
-**EXPORT .MID** saves the whole pattern as a standard MIDI file (960 PPQ, with the current tempo).
+### MIDI and audio export
+
+| | What you get |
+|---|---|
+| **DRAG MIDI** | one MIDI clip with all instruments |
+| lane **MIDI** chip | one MIDI clip with that instrument only |
+| **DRAG STEMS** | three WAV files: güira, macho, hembra |
+| lane **WAV** chip | one WAV file with that instrument only |
+| **EXPORT** | saves to a folder: MIDI (all in one file, or one file per instrument), WAV stems, the WAV mix, or everything |
+
+- MIDI files are standard MIDI files (960 PPQ, channel 10, with the current tempo). Single-instrument files are named after the instrument, also inside the file.
+- WAV stems are 24-bit stereo at the session sample rate and tempo. Each stem has the instrument's sound settings, level and pan, without the Room reverb and the limiter, so you can mix and add effects in your DAW. The stems add up exactly to the mix.
+- Each WAV is exactly as long as the pattern and **loops seamlessly**: the ring of the last hits is already folded into the start of the file.
 
 ## Performance
 

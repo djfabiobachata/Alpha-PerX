@@ -5,6 +5,7 @@
 #include "Pattern.h"
 #include "dsp/Sampler.h"
 #include "KitLoader.h"
+#include "Engine.h"
 
 // Lock-free single-writer / single-reader triple buffer for the pattern.
 // The message thread writes, the audio thread picks up the newest complete copy.
@@ -99,6 +100,12 @@ public:
     bool isUserKit() const;
     juce::String userKitPath;
 
+    // Offline rendering (message thread): the pattern as a seamless loop, with each lane's
+    // sound settings, level and pan (no room, no limiter). laneMask selects the lanes.
+    juce::AudioBuffer<float> renderLoop (uint32_t laneMask, double sampleRate, double bpm) const;
+    juce::File writeStem (uint32_t laneMask, const juce::File& folder) const;   // returns the written file
+    juce::File writeMidi (uint32_t laneMask, const juce::File& folder) const;
+
     // Editor state saved with the project
     float uiScale = 1.0f;
     int uiPage = 0;              // page of the sequencer view
@@ -138,12 +145,9 @@ private:
     std::vector<StoredKit> userKits;
     std::atomic<const PerX::dsp::Kit*> requestedKit { nullptr }, audioKitInUse { nullptr };
     const PerX::dsp::Kit* audioKit = nullptr;
-    std::array<std::array<uint32_t, 5>, PerX::numLanes> roundRobin {};
 
     // Voices
-    std::array<PerX::dsp::SampleVoice, 4> guira;
-    std::array<PerX::dsp::SampleVoice, 6> macho, hembra;
-    PerX::dsp::SoundParams guiraSp, bongoSp;
+    PerX::VoiceEngine engine;
 
     static constexpr int chunk = 256;
     std::array<std::array<float, chunk>, PerX::numLanes> laneBuf {};
