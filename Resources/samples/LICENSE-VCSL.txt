@@ -1,3 +1,0 @@
-The factory samples in this folder were made from the Versilian Community Sample Library
-(https://github.com/sgossner/VCSL) by Versilian Studios LLC, released under
-Creative Commons CC0 1.0 Universal (public domain). See tools/build_samples.py.

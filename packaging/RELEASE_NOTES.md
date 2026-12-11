@@ -2,6 +2,10 @@
 
 Latin percussion generator for bachata: **güira** and **bongo** (macho + hembra) from real recordings, with **Derecho**, **Majao** and **Mambo** patterns up to **32 bars**, and drag & drop MIDI.
 
+### New in 1.6.0
+
+- **New factory kit** from a new studio recording: güira, macho and hembra, each on its own microphone. Bongo: open and muted strokes in three velocity layers, slaps in two, tips; güira: short strokes in three layers and full long scrapes in two. All with round robins.
+
 ### New in 1.5.0
 
 - **WAV stems**: drag **DRAG STEMS** (one WAV per instrument) or a lane's **WAV** chip into your DAW. Stems are 24-bit, loop seamlessly, and add up exactly to the mix (no room, no limiter), so each instrument can be mixed on its own track.

@@ -13,6 +13,7 @@ import numpy as np, soundfile as sf
 from scipy import signal
 
 OUT, LOOPS = sys.argv[1], sys.argv[2:]
+os.makedirs(OUT, exist_ok=True)
 
 def strokes(path):
     x, fs = sf.read(path, always_2d=True)
