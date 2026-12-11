@@ -173,8 +173,13 @@ jobs:
   release:
     name: GitHub Release
     # A release is published automatically for every new VERSION in CMakeLists.txt pushed to main
-    # (or for a pushed v* tag). Existing releases are never overwritten.
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    # (or for a pushed v* tag). If GitHub has no macOS runner available, the release is published
+    # with the Windows files and the macOS files are added when the macOS job is re-run.
+    if: >-
+      always() && github.event_name == 'push' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) &&
+      needs.linux-tests.result == 'success' && needs.windows.result == 'success' &&
+      needs.macos.result != 'failure'
     needs: [ linux-tests, macos, windows ]
     runs-on: ubuntu-latest
     steps:
@@ -182,16 +187,20 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - name: Create release
+      - name: Create or complete the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           V=$(grep -Eo 'VERSION [0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | head -1 | cut -d' ' -f2)
           TAG="v$V"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists - bump VERSION in CMakeLists.txt to publish a new one."
-            exit 0
-          fi
           ls -R artifacts
-          gh release create "$TAG" artifacts/macos/* artifacts/windows/* \
-            --target "$GITHUB_SHA" --title "Alpha PerX $TAG" --notes-file packaging/RELEASE_NOTES.md
+          FILES=$(find artifacts -type f \( -name '*.pkg' -o -name '*.zip' -o -name '*.exe' \) | sort)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Existing release: add only the files it does not have yet (e.g. macOS after a re-run)
+            HAVE=$(gh release view "$TAG" --json assets -q '.assets[].name')
+            for f in $FILES; do
+              if ! echo "$HAVE" | grep -qx "$(basename "$f")"; then gh release upload "$TAG" "$f"; fi
+            done
+          else
+            gh release create "$TAG" $FILES --target "$GITHUB_SHA" --title "Alpha PerX $TAG" --notes-file packaging/RELEASE_NOTES.md
+          fi
