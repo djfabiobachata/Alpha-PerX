@@ -57,7 +57,7 @@ jobs:
   # ---------------------------------------------------------------------------
   macos:
     name: macOS (Universal VST3 + AU + Standalone)
-    runs-on: macos-15         # Apple Silicon runner; the universal binary (arm64 + x86_64) is built either way
+    runs-on: macos-14         # Apple Silicon runner; the universal binary (arm64 + x86_64) is built either way
     steps:
       - uses: actions/checkout@v4
 
