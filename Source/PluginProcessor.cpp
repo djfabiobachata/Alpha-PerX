@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "dsp/AlphaSafety.h"
 #include "gui/PluginEditor.h"
 #include "MidiExport.h"
 
@@ -417,6 +418,15 @@ void AlphaPerXProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& m
     if (pos < n) renderVoices (buffer, pos, n);
     prevGainL = gainL; prevGainR = gainR;
 
+   #if ALPHA_TEST_BUILD
+    if (debugPoisonNextBlock)   // tests only: a voice producing one bad value, as a numerical accident would
+    {
+        for (int c = 0; c < buffer.getNumChannels(); ++c)
+            buffer.setSample (c, 0, debugPoisonValue);
+        debugPoisonNextBlock = false;
+    }
+   #endif
+
     midi.swapWith (midiOutBuffer);
 
     // Master: room, output gain, soft clip, meters
@@ -437,6 +447,17 @@ void AlphaPerXProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& m
             lastRoom = room;
         }
         reverb.processStereo (buffer.getWritePointer (0), buffer.getWritePointer (1), n);
+    }
+
+    // self-healing: a NaN / Inf from a voice stays in the room reverb forever (silence, or a
+    // constant full-scale signal after the soft clipper) until the plug-in is re-inserted.
+    // Checked at bit level before the output stage: on a fault, silence this block and reset.
+    if (! alpha_safety::isClean (buffer.getArrayOfReadPointers(), numCh, n))
+    {
+        buffer.clear();
+        reverb.reset();
+        engine.stopAll();
+        ++recoveries;
     }
 
     const float outGain = 0.45f * Decibels::decibelsToGain (raw.output->load());   // about -7 dB headroom trim

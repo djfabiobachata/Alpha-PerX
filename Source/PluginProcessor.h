@@ -113,6 +113,11 @@ public:
     bool uiWide = false;
     int uiWideBars = 4;
 
+   #if ALPHA_TEST_BUILD
+    void debugPoisonNext (float value) noexcept { debugPoisonValue = value; debugPoisonNextBlock = true; }
+    int getRecoveries() const noexcept { return recoveries; }
+   #endif
+
 private:
     void timerCallback() override { regenerateIfSettingsChanged(); freeUnusedKits(); }
     void installKit (std::unique_ptr<PerX::dsp::Kit>);
@@ -164,6 +169,11 @@ private:
     juce::MidiBuffer midiOutBuffer;
 
     juce::Reverb reverb;
+    int recoveries = 0;   // self-healing after a NaN / Inf (diagnostics, tests)
+   #if ALPHA_TEST_BUILD
+    bool debugPoisonNextBlock = false;
+    float debugPoisonValue = 0.0f;
+   #endif
     float lastRoom = -1.0f;
     double sr = 48000.0;
     double internalPpq = 0.0;

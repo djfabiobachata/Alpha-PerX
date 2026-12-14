@@ -5,6 +5,7 @@
 #include "gui/PluginEditor.h"
 #include <chrono>
 #include <iostream>
+#include <limits>
 
 using namespace juce;
 using namespace PerX;
@@ -71,6 +72,43 @@ static void writeWav (const AudioBuffer<float>& b, double fs, const File& f)
         os.release();
         w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
     }
+}
+
+// ---- recovery from NaN / Inf ---------------------------------------------------------------
+// Majao pattern with the room on, 4 s; at 2 s one voice produces a NaN / Inf. Returns the peak
+// of the last second, -1 if a non-finite value came out. Before the fix the NaN stayed in the
+// room reverb (silence) and an Inf gave a constant full-scale signal, until re-inserted.
+static float recoveryRun (float poison, bool doPoison, int block)
+{
+    AlphaPerXProcessor p;
+    p.previewPlaying = true;
+    setParam (p, ParamIDs::style, Majao);
+    setParam (p, ParamIDs::room, 0.6f);
+    p.regenerateIfSettingsChanged();
+    const double fs = 48000.0;
+    p.setPlayConfigDetails (0, 2, fs, block);
+    p.prepareToPlay (fs, block);
+    AudioBuffer<float> buf (2, block);
+    MidiBuffer midi;
+    const int total = (int) (fs * 4.0), poisonAt = (int) (fs * 2.0);
+    float peak = 0.0f;
+    bool finite = true, poisoned = false;
+    for (int pos = 0; pos < total; pos += block)
+    {
+        const int n = jmin (block, total - pos);
+        AudioBuffer<float> view (buf.getArrayOfWritePointers(), 2, n);
+        midi.clear();
+        if (doPoison && ! poisoned && pos >= poisonAt) { p.debugPoisonNext (poison); poisoned = true; }
+        p.processBlock (view, midi);
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < n; ++i)
+            {
+                const float s = view.getSample (c, i);
+                if (! std::isfinite (s)) finite = false;
+                else if (pos + i >= (int) (fs * 3.0)) peak = jmax (peak, std::abs (s));
+            }
+    }
+    return finite ? peak : -1.0f;
 }
 
 int main (int argc, char** argv)
@@ -527,6 +565,20 @@ int main (int argc, char** argv)
         snap ("ui_scaled_150");
         std::cout << "  scaled 150% full paint (warm): " << timePaint (ed->getLocalBounds(), 5) << " ms\n";
         ed = nullptr;
+    }
+
+    std::cout << "== Recovery from NaN / Inf (the plug-in must not stay silent or stuck)\n";
+    for (int block : { 64, 512 })
+    {
+        const float clean = recoveryRun (0.0f, false, block);
+        for (float poison : { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity() })
+        {
+            const float bad = recoveryRun (poison, true, block);
+            const double diffDb = 20.0 * std::log10 (jmax (1.0e-9f, bad) / jmax (1.0e-9f, clean));
+            CHECK (bad > 0.0f && std::abs (diffDb) < 3.0,
+                   "block " + String (block) + ", " + (std::isnan (poison) ? "NaN" : "Inf")
+                   + " from a voice: peak after " + String (bad, 4) + " (clean run " + String (clean, 4) + ")");
+        }
     }
 
     std::cout << (failures == 0 ? "ALL TESTS PASSED\n" : "SOME TESTS FAILED\n");
