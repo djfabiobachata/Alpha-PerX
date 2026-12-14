@@ -57,7 +57,7 @@ jobs:
   # ---------------------------------------------------------------------------
   macos:
     name: macOS (Universal VST3 + AU + Standalone)
-    runs-on: macos-latest     # Apple Silicon runner; the universal binary (arm64 + x86_64) is built either way
+    runs-on: macos-15-intel   # the Apple Silicon queue kept the job waiting until it was cancelled; the universal binary (arm64 + x86_64) is built either way
     steps:
       - uses: actions/checkout@v4
 
