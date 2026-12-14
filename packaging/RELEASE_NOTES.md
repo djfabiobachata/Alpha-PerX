@@ -2,6 +2,11 @@
 
 Latin percussion generator for bachata: **güira** and **bongo** (macho + hembra) from real recordings, with **Derecho**, **Majao** and **Mambo** patterns up to **32 bars**, and drag & drop MIDI.
 
+### New in 1.6.1
+
+- **Fixed: the sound could disappear after a while.** After some minutes of use the instrument could go silent until it was removed from the track and inserted again. The cause was an invalid value (NaN / Inf) getting stuck inside the sound engine. Now, if anything goes wrong inside, it resets itself within one audio block and keeps playing.
+- The macOS files are back (the 1.6.0 release only had the Windows files).
+
 ### New in 1.6.0
 
 - **New factory kit** from a new studio recording: güira, macho and hembra, each on its own microphone. Bongo: open and muted strokes in three velocity layers, slaps in two, tips; güira: short strokes in three layers and full long scrapes in two. All with round robins.
